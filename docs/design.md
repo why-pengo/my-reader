@@ -43,7 +43,8 @@ Four dark palettes, **Charcoal** the default. Each is a set of CSS custom proper
   the document title (muted, ellipsis), a `PDF` link (PDF documents only), and an `Aa` button.
 - **Bottom bar**, 56px: `Chapter N of M`, a 4px progress track with the accent fill, and the
   percentage read. N counts headings at the document's top heading level up to the current
-  paragraph; M is their total. Percentage = current paragraph index ÷ last index, rounded.
+  paragraph; M is their total. Percentage = `round(100 × current index ÷ last index)`, with
+  zero-based indexes; a document with one block shows 100%.
 - **Tapping the page** hides both bars; tapping again shows them. The sheet keeps them shown.
 - **Settings sheet** (`Aa`): a bottom sheet, 20px top corners, with the five settings as sliders
   (label, slider, value with unit) and one button per palette; the current palette has a 2px
