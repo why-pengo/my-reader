@@ -6,7 +6,7 @@ services:
     build: .
     command: uvicorn my_reader.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/src
     ports:
-      - "127.0.0.1:${API_PORT:-13021}:8000"
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-13021}:8000"
     volumes:
       - ${PROJECT_ABS:-.}/src:/app/src
       - ${PROJECT_ABS:-.}/data:/data
@@ -24,7 +24,7 @@ services:
     working_dir: /app
     command: sh -c "npm ci --no-audit --no-fund && npx ng serve --host 0.0.0.0 --port 4200"
     ports:
-      - "127.0.0.1:${WEB_PORT:-13020}:4200"
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-13020}:4200"
     environment:
       API_URL: http://api:8000
     volumes:

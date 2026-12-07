@@ -18,13 +18,18 @@ WEB    := web
 NPM_BIN := $(WEB)/node_modules/.bin
 PY_SRC := src tests
 
+# Ports as compose resolves them: the environment first, then .env, then the block default.
+env-val = $(strip $(shell [ -f .env ] && grep -E '^$(1)=' .env | tail -1 | cut -d= -f2- | tr -d '[:space:]'))
+WEB_PORT ?= $(or $(call env-val,WEB_PORT),13020)
+API_PORT ?= $(or $(call env-val,API_PORT),13021)
+
 BLUE   := \033[34m
 GREEN  := \033[32m
 YELLOW := \033[33m
 RED    := \033[31m
 NC     := \033[0m
 
-.PHONY: help venv install install-dev install-e2e setup up down logs build \
+.PHONY: help venv install install-dev install-e2e setup up down logs build ports-check \
 	format format-check lint lint-py lint-css check test test-py test-web test-verbose test-cov \
 	e2e ci clean clean-all
 
@@ -60,10 +65,19 @@ setup: install-dev ## first-time setup: dev tools, web app, .env
 
 ##@ Application
 
-up: ## start the dev stack (web on 13020, api on 13021)
+up: ports-check ## start the dev stack (web on 13020, api on 13021)
 	@printf "$(BLUE)Starting the dev stack...$(NC)\n"
 	@docker compose up -d --build --wait
-	@printf "$(GREEN)Up:$(NC) http://localhost:$${WEB_PORT:-13020}  api http://localhost:$${API_PORT:-13021}/api/docs\n"
+	@printf "$(GREEN)Up:$(NC) http://localhost:$(WEB_PORT)  api http://localhost:$(API_PORT)/api/docs\n"
+
+ports-check: ## fail loudly if another process holds the stack's ports
+	@if [ -n "$$(docker compose ps -q 2>/dev/null)" ]; then exit 0; fi; \
+	for p in $(WEB_PORT) $(API_PORT); do \
+		if ss -ltnH "sport = :$$p" 2>/dev/null | grep -q .; then \
+			printf "$(RED)Port $$p is in use:$(NC)\n"; ss -ltnpH "sport = :$$p"; \
+			printf "Free it, or set WEB_PORT/API_PORT in .env.\n"; exit 1; \
+		fi; \
+	done
 
 down: ## stop the dev stack
 	@docker compose down
