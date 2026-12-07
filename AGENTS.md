@@ -17,7 +17,7 @@ why-pengo/my-reader#1; each sub-issue is one branch.
 
 On a Mac, run them in the dev VM: `vm make check`. Never natively.
 
-- `make check` — black, ruff, stylelint, pytest, Vitest. Docker-free: the Delegable verify.
+- `make check` — black, ruff, angular-eslint, stylelint, pytest, Vitest. Docker-free: the Delegable verify.
 - `make e2e` — Playwright, Chromium and WebKit (iPad). Needs `make install-e2e` once.
 - `make up` / `make down` — the dev stack: web on 13020, api on 13021. `make up` preflights the ports; set `WEB_BIND=0.0.0.0` in `.env` to open it from the Mac or iPad.
 

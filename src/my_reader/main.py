@@ -2,7 +2,15 @@
 
 from fastapi import FastAPI
 
-app = FastAPI(title="my-reader", docs_url="/api/docs", openapi_url="/api/openapi.json")
+# Every generated route moves under /api too, so the web proxy reaches it: Swagger UI and its
+# OAuth2 redirect, and the OpenAPI schema. ReDoc is off.
+app = FastAPI(
+    title="my-reader",
+    docs_url="/api/docs",
+    openapi_url="/api/openapi.json",
+    swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
+    redoc_url=None,
+)
 
 
 @app.get("/api/health")

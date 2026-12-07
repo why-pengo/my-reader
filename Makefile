@@ -30,7 +30,7 @@ RED    := \033[31m
 NC     := \033[0m
 
 .PHONY: help venv install install-dev install-e2e setup up down logs build ports-check \
-	format format-check lint lint-py lint-css check test test-py test-web test-verbose test-cov \
+	format format-check lint lint-py lint-web lint-css check test test-py test-web test-verbose test-cov \
 	e2e ci clean clean-all
 
 ##@ Help
@@ -98,10 +98,13 @@ format: ## format Python (ruff imports, then black)
 format-check: ## fail if any Python file is unformatted
 	@$(BIN)/black --check -q $(PY_SRC)
 
-lint: lint-py lint-css ## ruff and stylelint
+lint: lint-py lint-web lint-css ## ruff, angular-eslint and stylelint
 
 lint-py:
 	@$(BIN)/ruff check $(PY_SRC)
+
+lint-web:
+	@cd $(WEB) && npx ng lint
 
 lint-css:
 	@cd $(WEB) && npm run -s lint:css
