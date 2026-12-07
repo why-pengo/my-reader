@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make install-dev
+      - run: make check
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    # Browsers and their system libraries come preinstalled: `playwright install --with-deps`
+    # spent 15+ minutes in apt for WebKit. The tag must match @playwright/test in
+    # web/package.json, which is pinned exactly for that reason.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-resolute
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v7
+      # The image's own Python 3.14: setup-python's build won't start in this container.
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3.14-venv make
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make install-dev
+      - run: make e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+          retention-days: 7
