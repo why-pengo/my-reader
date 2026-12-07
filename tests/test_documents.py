@@ -106,3 +106,45 @@ def test_deleting_a_document_removes_its_row_its_progress_row_and_its_directory(
         ).fetchone()
     assert count == 0
     assert not (data_dir / "docs" / doc_id).exists()
+
+
+def test_an_upload_is_hashed_and_stored_in_bounded_chunks(client, data_dir, monkeypatch):
+    from my_reader import documents
+
+    monkeypatch.setattr(documents, "CHUNK_SIZE", 7)
+    data = PDF_BYTES * 50
+    first = upload(client, "big.pdf", data, content_type="application/pdf")
+    assert first.status_code == 201
+    stored = data_dir / "docs" / first.json()["id"] / "source.pdf"
+    assert stored.read_bytes() == data
+    second = upload(client, "again.pdf", data, content_type="application/pdf")
+    assert second.status_code == 409
+    assert second.json()["id"] == first.json()["id"]
+    assert not any((data_dir / "incoming").iterdir())
+
+
+def test_a_failed_file_removal_keeps_the_document_so_deleting_can_be_retried(
+    client, data_dir, monkeypatch
+):
+    import pytest
+
+    from my_reader import documents
+
+    doc_id = upload(client, "book.pdf", PDF_BYTES, content_type="application/pdf").json()["id"]
+
+    def refuse(path, **kwargs):
+        raise PermissionError(path)
+
+    monkeypatch.setattr(documents.shutil, "rmtree", refuse)
+    with pytest.raises(PermissionError):
+        client.delete(f"/api/documents/{doc_id}")
+    assert client.get(f"/api/documents/{doc_id}").status_code == 200
+
+
+def test_deleting_a_document_whose_directory_is_already_gone_returns_204(client, data_dir):
+    import shutil
+
+    doc_id = upload(client, "book.pdf", PDF_BYTES, content_type="application/pdf").json()["id"]
+    shutil.rmtree(data_dir / "docs" / doc_id)
+    assert client.delete(f"/api/documents/{doc_id}").status_code == 204
+    assert client.get(f"/api/documents/{doc_id}").status_code == 404

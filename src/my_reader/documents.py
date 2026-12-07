@@ -1,8 +1,10 @@
 """Document upload, listing and deletion: the /api/documents REST API."""
 
 import hashlib
+import os
 import shutil
 import sqlite3
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,10 +29,32 @@ class DocumentOut(BaseModel):
 
 KIND_BY_SUFFIX = {".pdf": "pdf", ".md": "markdown"}
 
+# Uploads are hashed and written in chunks this size, so memory stays flat for any file size.
+CHUNK_SIZE = 1024 * 1024
+
 
 def _document_dir(doc_id: str) -> Path:
     """Where a document's stored source bytes live."""
     return data_dir() / "docs" / doc_id
+
+
+def _stage(file: UploadFile) -> tuple[Path, str]:
+    """Stream an upload to a temporary file under DATA_DIR/incoming; return it and its sha256."""
+    incoming = data_dir() / "incoming"
+    incoming.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    fd, name = tempfile.mkstemp(dir=incoming, suffix=".part")
+    with os.fdopen(fd, "wb") as out:
+        while chunk := file.file.read(CHUNK_SIZE):
+            digest.update(chunk)
+            out.write(chunk)
+    return Path(name), digest.hexdigest()
+
+
+def _duplicate(existing_id: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=409, content={"detail": "document already exists", "id": existing_id}
+    )
 
 
 @router.post("", status_code=201, response_model=DocumentOut)
@@ -39,42 +63,39 @@ def upload_document(file: UploadFile = File(...)) -> DocumentOut | JSONResponse:
     kind = KIND_BY_SUFFIX.get(Path(name).suffix.lower())
     if kind is None:
         raise HTTPException(status_code=415, detail="unsupported file type")
-    payload = file.file.read()
-    digest = hashlib.sha256(payload).hexdigest()
+    staged, digest = _stage(file)
     doc_id = uuid.uuid4().hex
     title = Path(name).stem
     created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    status = "queued" if kind == "pdf" else "ready"
 
-    with connect() as conn:
-        existing = conn.execute("SELECT id FROM document WHERE sha256 = ?", (digest,)).fetchone()
-        if existing is not None:
-            return JSONResponse(
-                status_code=409,
-                content={"detail": "document already exists", "id": existing["id"]},
-            )
-        directory = _document_dir(doc_id)
-        directory.mkdir(parents=True)
-        try:
-            stored = directory / ("source.pdf" if kind == "pdf" else "book.md")
-            stored.write_bytes(payload)
-            status = "queued" if kind == "pdf" else "ready"
-            conn.execute(
-                "INSERT INTO document (id, title, kind, status, sha256, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (doc_id, title, kind, status, digest, created_at),
-            )
-        except sqlite3.IntegrityError:
-            shutil.rmtree(directory, ignore_errors=True)
+    try:
+        with connect() as conn:
             existing = conn.execute(
                 "SELECT id FROM document WHERE sha256 = ?", (digest,)
             ).fetchone()
-            return JSONResponse(
-                status_code=409,
-                content={"detail": "document already exists", "id": existing["id"]},
-            )
-        except Exception:
-            shutil.rmtree(directory, ignore_errors=True)
-            raise
+            if existing is not None:
+                return _duplicate(existing["id"])
+            directory = _document_dir(doc_id)
+            directory.mkdir(parents=True)
+            try:
+                staged.replace(directory / ("source.pdf" if kind == "pdf" else "book.md"))
+                conn.execute(
+                    "INSERT INTO document (id, title, kind, status, sha256, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    (doc_id, title, kind, status, digest, created_at),
+                )
+            except sqlite3.IntegrityError:
+                shutil.rmtree(directory, ignore_errors=True)
+                existing = conn.execute(
+                    "SELECT id FROM document WHERE sha256 = ?", (digest,)
+                ).fetchone()
+                return _duplicate(existing["id"])
+            except Exception:
+                shutil.rmtree(directory, ignore_errors=True)
+                raise
+    finally:
+        staged.unlink(missing_ok=True)
 
     return DocumentOut(
         id=doc_id,
@@ -113,6 +134,11 @@ def delete_document(document_id: str) -> Response:
         existing = conn.execute("SELECT id FROM document WHERE id = ?", (document_id,)).fetchone()
         if existing is None:
             raise HTTPException(status_code=404, detail="document not found")
-        shutil.rmtree(_document_dir(document_id), ignore_errors=True)
+        # Files first, and any failure but a missing directory aborts the delete: the row
+        # stays, so deleting again retries instead of returning 404 over leftover files.
+        try:
+            shutil.rmtree(_document_dir(document_id))
+        except FileNotFoundError:
+            pass
         conn.execute("DELETE FROM document WHERE id = ?", (document_id,))
     return Response(status_code=204)
