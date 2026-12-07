@@ -11,6 +11,7 @@ why-pengo/my-reader#1; each sub-issue is one branch.
 | `tests/` | pytest; `client` and `data_dir` fixtures in `conftest.py` |
 | `web/` | Angular 22: standalone, zoneless, signals, Material. One stylesheet, `web/src/styles.scss` |
 | `web/e2e/` | Playwright; starts its own api (13023) and web (13024) |
+| `docs/design.md` | the visual spec: palettes, reading settings, reader, library, PDF view |
 | `data/` | runtime data in dev (`DATA_DIR`), ignored |
 
 ## Commands
