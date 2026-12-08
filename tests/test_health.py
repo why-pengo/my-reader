@@ -13,9 +13,17 @@ def test_data_dir_reads_DATA_DIR(tmp_path, monkeypatch):
 
 
 def test_generated_routes_are_all_under_api(client):
-    paths = {route.path for route in client.app.routes}
+    # FastAPI 0.165 keeps included routers lazy in app.routes, so the OpenAPI
+    # schema is the stable public view of the effective routes.
+    paths = set(client.app.openapi()["paths"])
     assert paths, "no routes"
     assert all(path.startswith("/api/") for path in paths), sorted(paths)
+    for url in (
+        client.app.docs_url,
+        client.app.openapi_url,
+        client.app.swagger_ui_oauth2_redirect_url,
+    ):
+        assert url is not None and url.startswith("/api/"), url
 
 
 def test_redoc_is_off(client):
