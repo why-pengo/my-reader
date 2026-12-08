@@ -25,6 +25,7 @@ class DocumentOut(BaseModel):
     kind: str
     status: str
     created_at: str
+    read_status: str = "unread"
 
 
 KIND_BY_SUFFIX = {".pdf": "pdf", ".md": "markdown"}
@@ -110,8 +111,10 @@ def upload_document(file: UploadFile = File(...)) -> DocumentOut | JSONResponse:
 def list_documents() -> list[DocumentOut]:
     with connect() as conn:
         rows = conn.execute(
-            "SELECT id, title, kind, status, created_at FROM document"
-            " ORDER BY created_at DESC, rowid DESC"
+            "SELECT d.id, d.title, d.kind, d.status, d.created_at,"
+            " COALESCE(p.read_status, 'unread') AS read_status"
+            " FROM document d LEFT JOIN progress p ON p.document_id = d.id"
+            " ORDER BY d.created_at DESC, d.rowid DESC"
         ).fetchall()
     return [DocumentOut(**dict(row)) for row in rows]
 
@@ -120,7 +123,10 @@ def list_documents() -> list[DocumentOut]:
 def get_document(document_id: str) -> DocumentOut:
     with connect() as conn:
         row = conn.execute(
-            "SELECT id, title, kind, status, created_at FROM document WHERE id = ?",
+            "SELECT d.id, d.title, d.kind, d.status, d.created_at,"
+            " COALESCE(p.read_status, 'unread') AS read_status"
+            " FROM document d LEFT JOIN progress p ON p.document_id = d.id"
+            " WHERE d.id = ?",
             (document_id,),
         ).fetchone()
     if row is None:
