@@ -138,6 +138,28 @@ def test_put_progress_rejects_invalid_values_with_422_and_does_not_change_get(cl
     )
     assert bad_status.status_code == 422
 
+    paragraph_index_overflow = client.put(
+        progress_url,
+        json={
+            "paragraph_index": 2**63,
+            "pdf_page": 1,
+            "read_status": "unread",
+            "view": "reflow",
+        },
+    )
+    assert paragraph_index_overflow.status_code == 422
+
+    pdf_page_overflow = client.put(
+        progress_url,
+        json={
+            "paragraph_index": 0,
+            "pdf_page": 2**63,
+            "read_status": "unread",
+            "view": "reflow",
+        },
+    )
+    assert pdf_page_overflow.status_code == 422
+
     after = client.get(progress_url).json()
     for key in ("paragraph_index", "pdf_page", "read_status", "view"):
         assert after[key] == before[key]
