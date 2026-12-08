@@ -13,7 +13,7 @@ from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from my_reader.config import data_dir
+from my_reader.config import data_dir, document_dir
 from my_reader.db import connect
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -26,17 +26,13 @@ class DocumentOut(BaseModel):
     status: str
     created_at: str
     read_status: str = "unread"
+    error: str | None = None
 
 
 KIND_BY_SUFFIX = {".pdf": "pdf", ".md": "markdown"}
 
 # Uploads are hashed and written in chunks this size, so memory stays flat for any file size.
 CHUNK_SIZE = 1024 * 1024
-
-
-def _document_dir(doc_id: str) -> Path:
-    """Where a document's stored source bytes live."""
-    return data_dir() / "docs" / doc_id
 
 
 def _stage(file: UploadFile) -> tuple[Path, str]:
@@ -77,7 +73,7 @@ def upload_document(file: UploadFile = File(...)) -> DocumentOut | JSONResponse:
             ).fetchone()
             if existing is not None:
                 return _duplicate(existing["id"])
-            directory = _document_dir(doc_id)
+            directory = document_dir(doc_id)
             directory.mkdir(parents=True)
             try:
                 staged.replace(directory / ("source.pdf" if kind == "pdf" else "book.md"))
@@ -112,7 +108,7 @@ def list_documents() -> list[DocumentOut]:
     with connect() as conn:
         rows = conn.execute(
             "SELECT d.id, d.title, d.kind, d.status, d.created_at,"
-            " COALESCE(p.read_status, 'unread') AS read_status"
+            " COALESCE(p.read_status, 'unread') AS read_status, d.error"
             " FROM document d LEFT JOIN progress p ON p.document_id = d.id"
             " ORDER BY d.created_at DESC, d.rowid DESC"
         ).fetchall()
@@ -124,7 +120,7 @@ def get_document(document_id: str) -> DocumentOut:
     with connect() as conn:
         row = conn.execute(
             "SELECT d.id, d.title, d.kind, d.status, d.created_at,"
-            " COALESCE(p.read_status, 'unread') AS read_status"
+            " COALESCE(p.read_status, 'unread') AS read_status, d.error"
             " FROM document d LEFT JOIN progress p ON p.document_id = d.id"
             " WHERE d.id = ?",
             (document_id,),
@@ -143,7 +139,7 @@ def delete_document(document_id: str) -> Response:
         # Files first, and any failure but a missing directory aborts the delete: the row
         # stays, so deleting again retries instead of returning 404 over leftover files.
         try:
-            shutil.rmtree(_document_dir(document_id))
+            shutil.rmtree(document_dir(document_id))
         except FileNotFoundError:
             pass
         conn.execute("DELETE FROM document WHERE id = ?", (document_id,))

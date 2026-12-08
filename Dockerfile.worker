@@ -1,0 +1,22 @@
+# The conversion worker image: Python plus Docling (and its torch), on top of the
+# same package as the API. Kept separate so the API image stays slim and `make
+# check` never needs Docling or torch.
+FROM python:3.14-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    DATA_DIR=/data
+
+WORKDIR /app
+
+# CPU-only torch first, from PyTorch's own CPU index: this keeps the multi-gigabyte
+# CUDA wheels out of the image. Docling's torch requirement is then already
+# satisfied, so `pip install .[worker]` below does not pull torch again.
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+    --extra-index-url https://pypi.org/simple torch
+
+COPY pyproject.toml ./
+COPY src ./src
+RUN pip install --no-cache-dir -e '.[worker]'
+
+CMD ["python", "-m", "my_reader.worker"]
