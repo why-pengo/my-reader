@@ -63,4 +63,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
     """
     columns = {row[1] for row in conn.execute("PRAGMA table_info(document)")}
     if "error" not in columns:
-        conn.execute("ALTER TABLE document ADD COLUMN error TEXT")
+        # The API and the worker can start together: both read PRAGMA table_info
+        # before either has added the column, and the loser's ALTER then fails
+        # because the column now exists. Tolerate that; anything else re-raises.
+        try:
+            conn.execute("ALTER TABLE document ADD COLUMN error TEXT")
+        except sqlite3.OperationalError as error:
+            if "duplicate column name" not in str(error):
+                raise

@@ -1,13 +1,15 @@
 """The conversion worker: polls the document table and converts queued PDFs.
 
 One job at a time, no threads and no async: a claim is a single atomic UPDATE
-with RETURNING, so two workers can never convert the same document, and a
-conversion that dies mid-flight is requeued on the next start.
+with RETURNING. The design assumes one worker per database (compose runs a
+single ``worker`` service), and a conversion that dies mid-flight is requeued
+on the next start.
 """
 
 import logging
 import os
 import re
+import shutil
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -52,8 +54,8 @@ def _requeue_interrupted() -> int:
 def run_once(convert: Converter | None = None) -> str | None:
     """Convert the oldest queued PDF, if any; return its id, or None when idle.
 
-    The claim is one atomic UPDATE ... RETURNING statement, so two workers
-    cannot claim the same row. Any failure is recorded on the document
+    The claim is one atomic UPDATE ... RETURNING statement, so a row is never
+    handed to two claimers. Any failure is recorded on the document
     (status 'failed', error message) and the id is still returned: the loop
     must continue with the next document.
     """
@@ -79,16 +81,26 @@ def run_once(convert: Converter | None = None) -> str | None:
         (directory / "book.md").write_text(cleaned, encoding="utf-8")
     except Exception as exception:
         with connect() as conn:
-            conn.execute(
+            cursor = conn.execute(
                 "UPDATE document SET status = 'failed', error = ? WHERE id = ?",
                 (str(exception), doc_id),
             )
-        logger.warning("conversion of %s failed: %s", doc_id, exception)
+            deleted = cursor.rowcount == 0
+        if deleted:
+            shutil.rmtree(directory, ignore_errors=True)
+            logger.info("document %s was deleted during conversion", doc_id)
+        else:
+            logger.warning("conversion of %s failed: %s", doc_id, exception)
         return doc_id
 
     with connect() as conn:
-        conn.execute("UPDATE document SET status = 'ready' WHERE id = ?", (doc_id,))
-    logger.info("converted %s", doc_id)
+        cursor = conn.execute("UPDATE document SET status = 'ready' WHERE id = ?", (doc_id,))
+        deleted = cursor.rowcount == 0
+    if deleted:
+        shutil.rmtree(directory, ignore_errors=True)
+        logger.info("document %s was deleted during conversion", doc_id)
+    else:
+        logger.info("converted %s", doc_id)
     return doc_id
 
 
