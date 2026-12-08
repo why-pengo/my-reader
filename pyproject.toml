@@ -18,6 +18,9 @@ dev = [
     "pytest-cov>=7",
     "ruff>=0.14",
 ]
+worker = [
+    "docling>=2.157",
+]
 
 [build-system]
 requires = ["setuptools>=80"]

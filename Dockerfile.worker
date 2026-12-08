@@ -1,0 +1,31 @@
+# The conversion worker image: Python plus Docling (and its torch), on top of the
+# same package as the API. Kept separate so the API image stays slim and `make
+# check` never needs Docling or torch.
+FROM python:3.14-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    DATA_DIR=/data \
+    DOCLING_ARTIFACTS_PATH=/opt/docling-models \
+    HF_HUB_OFFLINE=1
+
+WORKDIR /app
+
+# CPU-only torch and torchvision first, together from PyTorch's own CPU index: this
+# keeps the multi-gigabyte CUDA wheels out of the image, and the pair must come from
+# the same index or torchvision's ops fail to load against torch (`torchvision::nms
+# does not exist`). Docling's requirements are then satisfied, so `pip install
+# .[worker]` below pulls neither again.
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+    --extra-index-url https://pypi.org/simple torch torchvision
+
+COPY pyproject.toml ./
+COPY src ./src
+RUN pip install --no-cache-dir -e '.[worker]'
+
+# The models the PDF pipeline uses (layout and tables; OCR is off) go into the image
+# and are read from DOCLING_ARTIFACTS_PATH, so the worker converts offline and a
+# restart never downloads them again (HF_HUB_OFFLINE holds it to that).
+RUN HF_HUB_OFFLINE=0 docling-tools models download -o /opt/docling-models layout tableformer
+
+CMD ["python", "-m", "my_reader.worker"]

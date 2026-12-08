@@ -19,6 +19,21 @@ services:
       timeout: 3s
       retries: 5
 
+  # Polls the document table and converts queued PDFs with Docling. Same bind-mount
+  # rule as api: PROJECT_ABS, never ./ (see AGENTS.md).
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    command: python -m my_reader.worker
+    volumes:
+      - ${PROJECT_ABS:-.}/src:/app/src
+      - ${PROJECT_ABS:-.}/data:/data
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
+
   web:
     image: node:24-slim
     working_dir: /app
