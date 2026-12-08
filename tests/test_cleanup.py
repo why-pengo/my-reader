@@ -67,3 +67,34 @@ def test_text_with_none_of_the_defects_is_returned_unchanged():
         "Another paragraph, also normal.\n"
     )
     assert clean(source) == source
+
+
+def test_fenced_code_is_never_changed_or_joined_to_a_neighbour():
+    md = "Some text\n\n```\nfirst line\n\nsecond line\n```\n\nand prose after\n"
+    assert clean(md) == md
+
+
+def test_only_a_level_two_heading_before_a_figure_caption_becomes_bold():
+    md = "# Chapter One\n\nFIGURE 1: A diagram.\n"
+    assert clean(md) == md
+
+
+def test_trailing_whitespace_does_not_hide_terminal_punctuation():
+    md = "The sentence ends. \n\nand the next starts lowercase.\n"
+    assert clean(md) == md
+
+
+def test_paragraphs_are_joined_with_exactly_one_space():
+    md = "The sentence runs on  \n\ninto the next page.\n"
+    assert clean(md) == "The sentence runs on into the next page.\n"
+
+
+def test_a_heading_ends_its_block_without_a_blank_line_after_it():
+    md = "# One\nA first paragraph.\n\nI AM A NORMAL SENTENCE.\n"
+    assert clean(md) == md
+
+
+def test_a_drop_cap_is_rejoined_when_the_heading_has_no_blank_line_after_it():
+    assert clean("## Start\nI N HIS BOOK the story begins.\n") == (
+        "## Start\nIN HIS BOOK the story begins.\n"
+    )
