@@ -161,3 +161,18 @@ def test_markdown_documents_are_never_picked_up_by_the_worker(data_dir):
     assert worker.run_once(convert) is None
     assert row("doc-md")[0] == "queued"
     assert [source.parent.name for source, _ in convert.calls] == ["doc-pdf"]
+
+
+def test_a_document_deleted_during_conversion_leaves_no_files(data_dir):
+    """The worker must remove the directory it recreated when its final status
+    UPDATE matches no row, so a deleted document leaves no files behind."""
+    queue("doc-1")
+
+    def convert(source, images_dir):
+        (images_dir / IMAGE_NAME).write_bytes(PNG_BYTES)
+        with connect() as conn:
+            conn.execute("DELETE FROM document WHERE id = 'doc-1'")
+        return "# Book\n"
+
+    assert worker.run_once(convert) == "doc-1"
+    assert not (data_dir / "docs" / "doc-1").exists()
