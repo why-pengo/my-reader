@@ -15,8 +15,8 @@ router = APIRouter(prefix="/api/documents", tags=["content"])
 
 
 class ProgressIn(BaseModel):
-    paragraph_index: int = Field(ge=0)
-    pdf_page: int = Field(ge=1)
+    paragraph_index: int = Field(ge=0, le=2**63 - 1)
+    pdf_page: int = Field(ge=1, le=2**63 - 1)
     read_status: Literal["unread", "reading", "finished"]
     view: Literal["reflow", "pdf"]
 
