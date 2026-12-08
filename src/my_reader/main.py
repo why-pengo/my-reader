@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 
+from my_reader.content import router as content_router
 from my_reader.documents import router as documents_router
 
 # Every generated route moves under /api too, so the web proxy reaches it: Swagger UI and its
@@ -16,6 +17,7 @@ app = FastAPI(
 
 
 app.include_router(documents_router)
+app.include_router(content_router)
 
 
 @app.get("/api/health")
