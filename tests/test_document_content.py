@@ -45,11 +45,17 @@ def test_get_image_returns_200_with_file_bytes_and_image_content_type(client, da
     assert response.headers["content-type"].startswith("image/png")
 
 
-def test_get_image_returns_404_when_name_has_consecutive_dots_or_slash(client):
+def test_get_image_returns_404_when_name_has_consecutive_dots_or_slash(client, data_dir):
     doc_id = upload(client, "notes.md", MD_BYTES, content_type="text/markdown").json()["id"]
-    dots_and_slash = client.get(f"/api/documents/{doc_id}/images/%2E%2E%2Fsecret.png")
-    assert dots_and_slash.status_code == 404
-    slash = client.get(f"/api/documents/{doc_id}/images/a%2Fb.png")
+    images_dir = data_dir / "docs" / doc_id / "images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+    (images_dir / "fig1.png").write_bytes(PNG_BYTES)
+    (images_dir / "a..b.png").write_bytes(PNG_BYTES)
+    control = client.get(f"/api/documents/{doc_id}/images/fig1.png")
+    assert control.status_code == 200
+    dots = client.get(f"/api/documents/{doc_id}/images/a..b.png")
+    assert dots.status_code == 404
+    slash = client.get(f"/api/documents/{doc_id}/images/%2E%2E%2Fsecret.png")
     assert slash.status_code == 404
 
 
@@ -86,16 +92,33 @@ def test_put_progress_echoes_stored_values_and_get_returns_them_with_updated_at(
     assert put_body["read_status"] == "reading"
     assert put_body["view"] == "pdf"
     assert put_body["document_id"] == doc_id
-    assert "updated_at" in put_body
+    first_updated_at = put_body["updated_at"]
+    assert isinstance(first_updated_at, str) and first_updated_at
+
+    second_payload = {
+        "paragraph_index": 20,
+        "pdf_page": 5,
+        "read_status": "finished",
+        "view": "reflow",
+    }
+    second_put = client.put(f"/api/documents/{doc_id}/progress", json=second_payload)
+    assert second_put.status_code == 200
+    second_body = second_put.json()
+    assert second_body["paragraph_index"] == 20
+    assert second_body["pdf_page"] == 5
+    assert second_body["read_status"] == "finished"
+    assert second_body["view"] == "reflow"
+    second_updated_at = second_body["updated_at"]
+    assert second_updated_at > first_updated_at
 
     fetched = client.get(f"/api/documents/{doc_id}/progress")
     assert fetched.status_code == 200
     body = fetched.json()
-    assert body["paragraph_index"] == 12
-    assert body["pdf_page"] == 3
-    assert body["read_status"] == "reading"
-    assert body["view"] == "pdf"
-    assert isinstance(body["updated_at"], str) and body["updated_at"]
+    assert body["paragraph_index"] == 20
+    assert body["pdf_page"] == 5
+    assert body["read_status"] == "finished"
+    assert body["view"] == "reflow"
+    assert body["updated_at"] == second_updated_at
 
 
 def test_put_progress_rejects_invalid_values_with_422_and_does_not_change_get(client):
