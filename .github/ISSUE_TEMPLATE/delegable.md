@@ -47,7 +47,9 @@ worker's report as a result — run the checks yourself and paste their real out
 rail is unreachable, stop and say so; do not fall back to doing the work directly.
 
 **Brief the worker small.** One deliverable per dispatch; tests and implementation are
-separate dispatches. Every brief gives exact file paths and numbered edits, and says:
+separate dispatches. An implementation dispatch is at most about 300 changed lines; split a
+bigger one. If a worker stops or loops, re-brief a smaller piece; never finish it yourself.
+Every brief gives exact file paths and numbered edits, and says:
 - Add files by name. Never `git add -A` or `git add .`.
 - An implementation dispatch never edits a test file.
 - End with a clean tree and a passing verify, or stop and report.
