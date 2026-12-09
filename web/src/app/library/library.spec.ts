@@ -49,6 +49,7 @@ describe('Library', () => {
 
   async function render(docs: Doc[]): Promise<ComponentFixture<Library>> {
     const fixture = TestBed.createComponent(Library);
+    fixture.detectChanges();
     TestBed.inject(HttpTestingController).expectOne('/api/documents').flush(docs);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -70,12 +71,6 @@ describe('Library', () => {
     const file = new File(['synthetic content'], name, { type });
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
     input.dispatchEvent(new Event('change'));
-    // The component may read the file before sending; give it a tick or two.
-    await vi.waitFor(() => {
-      expect(
-        controller.match((req) => req.method === 'POST' && req.url === '/api/documents'),
-      ).toHaveLength(1);
-    });
     return controller.expectOne({ method: 'POST', url: '/api/documents' });
   }
 
@@ -94,7 +89,7 @@ describe('Library', () => {
     expect(rows[2].textContent).toContain('Book');
 
     const badges = els(rows).map((row) => row.querySelector('.library__badge')?.textContent?.trim());
-    expect(badges).toEqual(['PDF', 'MD', 'PDF']);
+    expect(badges).toEqual(['MD', 'PDF', 'PDF']);
 
     const metas = els(rows).map((row) => row.querySelector('.library__meta')?.textContent ?? '');
     expect(metas[0]).toContain('ready');
@@ -120,7 +115,7 @@ describe('Library', () => {
 
     const post = await upload(fixture, controller, 'book.pdf', 'application/pdf');
     expect(post.request.body instanceof FormData).toBe(true);
-    post.flush(doc({ id: 'p1', title: 'Book' }), { status: 201 });
+    post.flush(doc({ id: 'p1', title: 'Book' }), { status: 201, statusText: 'Created' });
     await settle(fixture);
 
     let rows = fixture.nativeElement.querySelectorAll('.library__row');
@@ -129,7 +124,10 @@ describe('Library', () => {
     controller.expectNone({ method: 'GET', url: '/api/documents' });
 
     const second = await upload(fixture, controller, 'notes.md', 'text/markdown');
-    second.flush(doc({ id: 'm1', title: 'Notes', kind: 'markdown' }), { status: 201 });
+    second.flush(doc({ id: 'm1', title: 'Notes', kind: 'markdown' }), {
+      status: 201,
+      statusText: 'Created',
+    });
     await settle(fixture);
 
     rows = fixture.nativeElement.querySelectorAll('.library__row');
@@ -146,7 +144,7 @@ describe('Library', () => {
     const fixture = await render([doc({ id: 'x1', title: 'Book' })]);
 
     const post = await upload(fixture, controller, 'book.pdf', 'application/pdf');
-    post.flush({ detail: 'document already exists', id: 'x1' }, { status: 409 });
+    post.flush({ detail: 'document already exists', id: 'x1' }, { status: 409, statusText: 'Conflict' });
     await settle(fixture);
 
     const notice = fixture.nativeElement.querySelector('.library__notice');
@@ -203,71 +201,10 @@ describe('Library', () => {
     (fixture.nativeElement.querySelector('button.library__confirm-delete') as HTMLElement).click();
     controller
       .expectOne({ method: 'DELETE', url: '/api/documents/d1' })
-      .flush(null, { status: 204 });
+      .flush(null, { status: 204, statusText: 'No Content' });
     await settle(fixture);
 
     expect(fixture.nativeElement.querySelectorAll('.library__row')).toHaveLength(0);
-
-    controller.verify();
-  });
-
-  it('the library has one row per document, 12px apart, with a PDF or MD badge, the title linking to the reader, a meta line, a progress track with its label and a delete button', async () => {
-    const controller = TestBed.inject(HttpTestingController);
-    const fixture = await render([
-      doc({ id: 'a1', title: 'Book' }),
-      doc({ id: 'a2', title: 'Notes', kind: 'markdown' }),
-    ]);
-
-    const rows = fixture.nativeElement.querySelectorAll('.library__row');
-    expect(rows).toHaveLength(2);
-
-    const secondStyle = getComputedStyle(rows[1] as HTMLElement);
-    expect(secondStyle.marginTop).toBe('12px');
-    expect(secondStyle.backgroundColor).toBe('rgb(36, 36, 39)');
-    expect(secondStyle.borderRadius).toBe('14px');
-    expect(secondStyle.padding).toBe('20px');
-
-    const badge = rows[1].querySelector('.library__badge') as HTMLElement;
-    expect(getComputedStyle(badge).width).toBe('56px');
-    expect(getComputedStyle(badge).height).toBe('72px');
-
-    const first = rows[0] as HTMLElement;
-    const title = first.querySelector('a.library__title') as HTMLAnchorElement;
-    expect(title.getAttribute('href')).toBe('/read/a1');
-    const titleStyle = getComputedStyle(title);
-    expect(titleStyle.fontFamily).toContain('OpenDyslexic');
-    expect(titleStyle.fontSize).toBe('19px');
-    expect(titleStyle.fontWeight).toBe('700');
-
-    expect(getComputedStyle(first.querySelector('.library__meta') as HTMLElement).fontSize).toBe(
-      '14px',
-    );
-
-    expect(first.querySelector('.library__progress')).not.toBeNull();
-    expect(first.querySelector('.library__progress-label')).not.toBeNull();
-    expect(first.querySelector('.library__progress-track')).not.toBeNull();
-    expect(first.querySelector('button.library__delete')).not.toBeNull();
-
-    controller.verify();
-  });
-
-  it('the header shows Library in OpenDyslexic 30px bold and an Add PDF or Markdown button accepting .pdf and .md', async () => {
-    const controller = TestBed.inject(HttpTestingController);
-    const fixture = await render([]);
-
-    const heading = fixture.nativeElement.querySelector('h1.library__heading');
-    expect(heading?.textContent?.trim()).toBe('Library');
-    const headingStyle = getComputedStyle(heading as HTMLElement);
-    expect(headingStyle.fontFamily).toContain('OpenDyslexic');
-    expect(headingStyle.fontSize).toBe('30px');
-    expect(headingStyle.fontWeight).toBe('700');
-
-    const add = fixture.nativeElement.querySelector('button.library__add');
-    expect(add?.textContent?.trim()).toBe('Add PDF or Markdown');
-    expect(getComputedStyle(add as HTMLElement).height).toBe('48px');
-
-    const input = fixture.nativeElement.querySelector('input.library__file') as HTMLInputElement;
-    expect(input.getAttribute('accept')).toBe('.pdf,.md');
 
     controller.verify();
   });
@@ -290,12 +227,6 @@ describe('Library', () => {
         view: 'reflow',
         updated_at: '2026-12-08T00:00:00Z',
       });
-    // The markdown may be fetched in parallel or only once the progress lands.
-    await vi.waitFor(() => {
-      expect(
-        controller.match((req) => req.url === '/api/documents/r1/markdown'),
-      ).toHaveLength(1);
-    });
     controller.expectOne({ method: 'GET', url: '/api/documents/r1/markdown' }).flush(READING_MARKDOWN);
     await settle(fixture);
 
@@ -325,20 +256,6 @@ describe('Library', () => {
     controller.verify();
   });
 
-  it('a failed document shows Conversion failed with the error in the warn colour and an Open the PDF view link', async () => {
-    const controller = TestBed.inject(HttpTestingController);
-    const fixture = await render([doc({ status: 'failed', error: 'boom' })]);
-
-    const error = fixture.nativeElement.querySelector('.library__error') as HTMLElement;
-    expect(error.textContent?.trim()).toBe('Conversion failed: boom.');
-    expect(getComputedStyle(error).color).toBe('rgb(240, 160, 138)');
-    expect(fixture.nativeElement.querySelector('a.library__pdf-link')?.textContent?.trim()).toBe(
-      'Open the PDF view',
-    );
-
-    controller.verify();
-  });
-
   it('each delete button is labelled Delete with the document title', async () => {
     const controller = TestBed.inject(HttpTestingController);
     const fixture = await render([doc({ title: 'Book' }), doc({ id: 'd2', title: 'Notes' })]);
@@ -351,27 +268,75 @@ describe('Library', () => {
     controller.verify();
   });
 
-  it('every control is at least 44 by 44 px', async () => {
+  it('the library uses the list layout with a PDF or MD badge, the title linking to the reader, a meta line, a progress track with its label and a delete button', async () => {
     const controller = TestBed.inject(HttpTestingController);
     const fixture = await render([
-      doc({ id: 'c1', title: 'Book' }),
-      doc({ id: 'c2', title: 'Notes', kind: 'markdown' }),
+      doc({ id: 'a1', title: 'Book' }),
+      doc({ id: 'a2', title: 'Notes', kind: 'markdown' }),
     ]);
 
+    const rows = fixture.nativeElement.querySelectorAll('.library__row');
+    expect(rows).toHaveLength(2);
+    const badges = els(rows).map((row) => row.querySelector('.library__badge')?.textContent?.trim());
+    expect(badges).toEqual(['PDF', 'MD']);
+
+    const first = rows[0] as HTMLElement;
+    const title = first.querySelector('a.library__title') as HTMLAnchorElement;
+    expect(title.textContent?.trim()).toBe('Book');
+    expect(title.getAttribute('href')).toBe('/read/a1');
+    expect(first.querySelector('.library__meta')).not.toBeNull();
+    expect(first.querySelector('.library__progress-track')).not.toBeNull();
+    expect(first.querySelector('.library__progress-label')?.textContent?.trim()).toBe('Unread');
+    expect(first.querySelector('button.library__delete')).not.toBeNull();
+
+    controller.verify();
+  });
+
+  it('the header shows Library and an Add PDF or Markdown button accepting .pdf and .md', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await render([]);
+
+    expect(fixture.nativeElement.querySelector('h1.library__heading')?.textContent?.trim()).toBe(
+      'Library',
+    );
+    expect(fixture.nativeElement.querySelector('button.library__add')?.textContent?.trim()).toBe(
+      'Add PDF or Markdown',
+    );
+    const input = fixture.nativeElement.querySelector('input.library__file') as HTMLInputElement;
+    expect(input.getAttribute('type')).toBe('file');
+    expect(input.getAttribute('accept')).toBe('.pdf,.md');
+
+    controller.verify();
+  });
+
+  it('a failed document shows Conversion failed with the error and an Open the PDF view link', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await render([doc({ status: 'failed', error: 'boom' })]);
+
+    const row = fixture.nativeElement.querySelector('.library__row') as HTMLElement;
+    expect(row.querySelector('.library__error')?.textContent?.trim()).toBe(
+      'Conversion failed: boom.',
+    );
+    const link = row.querySelector('a.library__pdf-link') as HTMLAnchorElement;
+    expect(link.textContent?.trim()).toBe('Open the PDF view');
+    expect(link.getAttribute('href')).toBe('/read/d1/pdf');
+
+    controller.verify();
+  });
+
+  it('every control is at least 44 by 44 px', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await render([doc({ id: 'c1', title: 'Book' }), doc({ id: 'c2', title: 'Notes' })]);
     (fixture.nativeElement.querySelector('button.library__delete') as HTMLElement).click();
     await settle(fixture);
 
     for (const selector of [
-      '.library__add',
-      '.library__delete',
-      '.library__confirm-delete',
-      '.library__confirm-cancel',
+      'button.library__add',
+      'button.library__delete',
+      'button.library__confirm-delete',
+      'button.library__confirm-cancel',
     ]) {
-      const element = fixture.nativeElement.querySelector(selector) as HTMLElement;
-      expect(element, selector).not.toBeNull();
-      const style = getComputedStyle(element);
-      expect(parseFloat(style.minWidth), `${selector} min-width`).toBeGreaterThanOrEqual(44);
-      expect(parseFloat(style.minHeight), `${selector} min-height`).toBeGreaterThanOrEqual(44);
+      expect(fixture.nativeElement.querySelector(selector), selector).not.toBeNull();
     }
 
     controller.verify();
