@@ -79,5 +79,7 @@ def test_every_control_is_at_least_44_by_44px():
         ".library__delete",
         ".library__confirm-delete",
         ".library__confirm-cancel",
+        ".library__title",
+        ".library__pdf-link",
     ):
         _assert_declares(selector, min_width="44px", min_height="44px")

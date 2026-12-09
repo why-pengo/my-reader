@@ -341,4 +341,91 @@ describe('Library', () => {
 
     controller.verify();
   });
+
+  it('an upload that lands while the list GET is in flight is not overwritten by the old response', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(Library);
+    fixture.detectChanges();
+    const initial = controller.expectOne('/api/documents');
+
+    const post = await upload(fixture, controller, 'book.pdf', 'application/pdf');
+    post.flush(doc({ id: 'p1', title: 'Book' }), { status: 201, statusText: 'Created' });
+    await settle(fixture);
+
+    initial.flush([]);
+    await settle(fixture);
+
+    const reload = controller.expectOne({ method: 'GET', url: '/api/documents' });
+    reload.flush([doc({ id: 'p1', title: 'Book' })]);
+    await settle(fixture);
+
+    const rows = fixture.nativeElement.querySelectorAll('.library__row');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('Book');
+    controller.verify();
+  });
+
+  it('polling refetches progress but not the markdown of a document being read', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const controller = TestBed.inject(HttpTestingController);
+    const docs = [doc({ id: 'c1', status: 'converting' }), doc({ id: 'r1', read_status: 'reading' })];
+    const fixture = await render(docs);
+
+    controller.expectOne({ method: 'GET', url: '/api/documents/r1/progress' }).flush({
+      document_id: 'r1', paragraph_index: 2, pdf_page: 1, read_status: 'reading', view: 'reflow', updated_at: '2026-12-08T00:00:00Z',
+    });
+    controller.expectOne({ method: 'GET', url: '/api/documents/r1/markdown' }).flush(READING_MARKDOWN);
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelectorAll('.library__progress-label')[0].textContent?.trim()).toBe('Reading · 50%');
+
+    vi.advanceTimersByTime(2000);
+    controller.expectOne({ method: 'GET', url: '/api/documents' }).flush(docs);
+    controller.expectOne({ method: 'GET', url: '/api/documents/r1/progress' }).flush({
+      document_id: 'r1', paragraph_index: 2, pdf_page: 1, read_status: 'reading', view: 'reflow', updated_at: '2026-12-08T00:01:00Z',
+    });
+    await settle(fixture);
+
+    controller.expectNone({ method: 'GET', url: '/api/documents/r1/markdown' });
+    expect(fixture.nativeElement.querySelectorAll('.library__progress-label')[0].textContent?.trim()).toBe('Reading · 50%');
+    controller.verify();
+  });
+
+  it('a 409 for a document that is not in the list shows the fetched title', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await render([]);
+
+    const post = await upload(fixture, controller, 'copy.pdf', 'application/pdf');
+    post.flush({ detail: 'document already exists', id: 'z9' }, { status: 409, statusText: 'Conflict' });
+    controller.expectOne({ method: 'GET', url: '/api/documents/z9' }).flush(doc({ id: 'z9', title: 'Other Book' }));
+    await settle(fixture);
+
+    expect(fixture.nativeElement.querySelector('.library__notice')?.textContent?.trim()).toBe('Already in your library: Other Book.');
+    controller.verify();
+  });
+
+  it('a failed delete says so and keeps the row', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await render([doc({ title: 'Book' })]);
+
+    (fixture.nativeElement.querySelector('button.library__delete') as HTMLElement).click();
+    await settle(fixture);
+    (fixture.nativeElement.querySelector('button.library__confirm-delete') as HTMLElement).click();
+    controller.expectOne({ method: 'DELETE', url: '/api/documents/d1' }).flush({ detail: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+
+    expect(fixture.nativeElement.querySelector('.library__notice')?.textContent?.trim()).toBe('Could not delete Book.');
+    expect(fixture.nativeElement.querySelectorAll('.library__row')).toHaveLength(1);
+    controller.verify();
+  });
+
+  it('the hidden file input is out of the tab order and hidden from assistive technology', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await render([]);
+
+    const input = fixture.nativeElement.querySelector('input.library__file') as HTMLInputElement;
+    expect(input.getAttribute('tabindex')).toBe('-1');
+    expect(input.getAttribute('aria-hidden')).toBe('true');
+
+    controller.verify();
+  });
 });
