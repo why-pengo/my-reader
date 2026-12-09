@@ -16,6 +16,8 @@ import { RenderedBlock, renderDocument } from '../blocks';
 
 const SCROLL_SAVE_INTERVAL_MS = 3000;
 
+type SaveStatus = 'reading' | 'finished';
+
 /** The reading view: one block per `data-p` index, scroll position saved as progress. */
 @Component({
   selector: 'app-reader',
@@ -61,6 +63,10 @@ export class Reader implements OnInit, OnDestroy {
 
   private lastSave = -Infinity;
   private trailing: ReturnType<typeof setTimeout> | null = null;
+  private pdfPage = 1;
+  private lastSavedStatus: SaveStatus | null = null;
+  private pendingIndex: number | null = null;
+  private pendingStatus: SaveStatus | null = null;
 
   ngOnInit(): void {
     window.addEventListener('scroll', this.onScroll);
@@ -72,8 +78,10 @@ export class Reader implements OnInit, OnDestroy {
         }
         this.document.set(doc);
         this.http.get<Progress>(`/api/documents/${this.id}/progress`).subscribe((progress) => {
+          this.pdfPage = progress.pdf_page;
+          this.lastSavedStatus = progress.read_status === 'unread' ? 'reading' : progress.read_status;
           if (progress.read_status === 'unread') {
-            this.sendSave(progress.paragraph_index, 'reading');
+            this.putProgress(progress.paragraph_index, 'reading');
           }
           this.http
             .get<string>(`/api/documents/${this.id}/markdown`, {
@@ -89,6 +97,13 @@ export class Reader implements OnInit, OnDestroy {
               if (savedIndex > 0) {
                 this.scrollTo(savedIndex);
               }
+              if (
+                rendered.blocks.length > 0 &&
+                savedIndex === lastIndex &&
+                progress.read_status !== 'finished'
+              ) {
+                this.commitSave(savedIndex, 'finished');
+              }
             });
         });
       },
@@ -99,6 +114,10 @@ export class Reader implements OnInit, OnDestroy {
     window.removeEventListener('scroll', this.onScroll);
     if (this.trailing !== null) {
       clearTimeout(this.trailing);
+      this.trailing = null;
+    }
+    if (this.pendingIndex !== null && this.pendingStatus !== null) {
+      this.commitSave(this.pendingIndex, this.pendingStatus);
     }
   }
 
@@ -106,17 +125,29 @@ export class Reader implements OnInit, OnDestroy {
     const blocks = Array.from(
       this.host.nativeElement.querySelectorAll('.reader__block'),
     ) as HTMLElement[];
-    const first = blocks.find((block) => block.getBoundingClientRect().bottom > 64);
-    if (!first) {
+    if (blocks.length === 0) {
       return;
     }
-    const index = Number(first.getAttribute('data-p'));
-    if (index === this.currentIndex()) {
-      return;
-    }
+    const lastIndex = blocks.length - 1;
+    const atEnd = this.isAtEnd();
+    const cutoff = this.barsHidden() ? 0 : 64;
+    const first = blocks.find((block) => block.getBoundingClientRect().bottom > cutoff);
+    const currentIndex = this.currentIndex();
+    const index = atEnd ? lastIndex : first ? Number(first.getAttribute('data-p')) : currentIndex;
+    const status: SaveStatus = atEnd || index === lastIndex ? 'finished' : 'reading';
     this.currentIndex.set(index);
-    this.saveWithThrottle(index);
+    if (index !== currentIndex || status !== this.lastSavedStatus) {
+      this.saveWithThrottle(index, status);
+    }
   };
+
+  private isAtEnd(): boolean {
+    const scrollHeight = document.documentElement.scrollHeight;
+    if (scrollHeight <= window.innerHeight) {
+      return false;
+    }
+    return window.scrollY + window.innerHeight >= scrollHeight - 2;
+  }
 
   private scrollTo(index: number): void {
     afterNextRender(() => {
@@ -127,12 +158,13 @@ export class Reader implements OnInit, OnDestroy {
     }, { injector: this.injector });
   }
 
-  private saveWithThrottle(index: number): void {
+  private saveWithThrottle(index: number, status: SaveStatus): void {
+    this.pendingIndex = index;
+    this.pendingStatus = status;
     const now = Date.now();
     const remaining = SCROLL_SAVE_INTERVAL_MS - (now - this.lastSave);
     if (remaining <= 0) {
-      this.lastSave = now;
-      this.sendSave(index);
+      this.commitSave(index, status);
       return;
     }
     if (this.trailing !== null) {
@@ -140,18 +172,25 @@ export class Reader implements OnInit, OnDestroy {
     }
     this.trailing = setTimeout(() => {
       this.trailing = null;
-      this.lastSave = Date.now();
-      this.sendSave(index);
+      if (this.pendingIndex !== null && this.pendingStatus !== null) {
+        this.commitSave(this.pendingIndex, this.pendingStatus);
+      }
     }, remaining);
   }
 
-  private sendSave(index: number, readStatus?: 'reading'): void {
-    const total = this.blocks().length;
-    const status = readStatus ?? (index === total - 1 ? 'finished' : 'reading');
+  private commitSave(index: number, status: SaveStatus): void {
+    this.lastSave = Date.now();
+    this.pendingIndex = null;
+    this.pendingStatus = null;
+    this.lastSavedStatus = status;
+    this.putProgress(index, status);
+  }
+
+  private putProgress(index: number, status: SaveStatus): void {
     this.http
       .put(`/api/documents/${this.id}/progress`, {
         paragraph_index: index,
-        pdf_page: 1,
+        pdf_page: this.pdfPage,
         read_status: status,
         view: 'reflow',
       })
