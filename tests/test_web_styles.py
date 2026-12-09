@@ -130,3 +130,7 @@ def test_figures_render_on_a_white_backing_with_an_8px_radius_and_filter_invert_
 def test_every_reader_control_is_at_least_44_by_44px():
     for selector in (".reader__back", ".reader__pdf", ".reader__aa"):
         _assert_declares(selector, min_width="44px", min_height="44px")
+
+
+def test_a_saved_paragraph_scrolls_clear_of_the_64px_top_bar():
+    _assert_declares(".reader__block", scroll_margin_top="64px")

@@ -82,6 +82,10 @@ describe('Reader', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    // The end-of-document test redefines these globals; reset them so they do not leak.
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 0, configurable: true });
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });
   });
 
   interface OpenOptions {
@@ -224,6 +228,118 @@ describe('Reader', () => {
     controller.verify();
   });
 
+  it('saves the pdf page from the stored progress unchanged', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openDoc({ progress: { pdf_page: 7, read_status: 'reading' } });
+
+    // Block 0 ends above the 64px fold, so the top visible index is 1.
+    stubRects(fixture, { 0: 32, 1: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    const put = controller.expectOne(PUT_PROGRESS);
+    expect(put.request.body).toEqual({
+      paragraph_index: 1,
+      pdf_page: 7,
+      read_status: 'reading',
+      view: 'reflow',
+    });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+
+    controller.verify();
+  });
+
+  it('flushes the pending progress save when the reader is destroyed', async () => {
+    vi.useFakeTimers();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openDoc({ markdown: MARKDOWN });
+
+    // The first eligible scroll saves immediately.
+    stubRects(fixture, { 0: 32, 1: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    const first = controller.expectOne(PUT_PROGRESS);
+    expect(first.request.body).toMatchObject({ paragraph_index: 1 });
+    first.flush(null, { status: 204, statusText: 'No Content' });
+
+    // The next scroll lands inside the 3 second window, so it is queued.
+    stubRects(fixture, { 0: 32, 1: 32, 2: 800 });
+    window.dispatchEvent(new Event('scroll'));
+    controller.expectNone(PUT_PROGRESS);
+
+    // Destroying the reader flushes the queued save instead of dropping it.
+    fixture.destroy();
+    const flushed = controller.expectOne(PUT_PROGRESS);
+    expect(flushed.request.body).toMatchObject({ paragraph_index: 2 });
+    flushed.flush(null, { status: 204, statusText: 'No Content' });
+
+    controller.verify();
+  });
+
+  it('reaching the end of the document selects the last paragraph and sets finished', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openDoc({ markdown: MARKDOWN });
+
+    // No block is the top visible one: every rect sits far below the fold.
+    stubRects(fixture, {});
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    Object.defineProperty(window, 'scrollY', { value: 1200, configurable: true });
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      value: 2000,
+      configurable: true,
+    });
+
+    window.dispatchEvent(new Event('scroll'));
+    const put = controller.expectOne(PUT_PROGRESS);
+    expect(put.request.body).toEqual({
+      paragraph_index: 4,
+      pdf_page: 1,
+      read_status: 'finished',
+      view: 'reflow',
+    });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+
+    controller.verify();
+  });
+
+  it('uses a zero cutoff when the bars are hidden', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openDoc({
+      progress: { paragraph_index: 1, read_status: 'reading' },
+    });
+
+    // Hiding the bars drops the top cutoff from 64px to 0.
+    const page = fixture.nativeElement.querySelector('main.reader__page') as HTMLElement;
+    page.click();
+    fixture.detectChanges();
+
+    // Block 0 ends at 32px: past the 0 cutoff, short of the 64px one.
+    stubRects(fixture, { 0: 32, 1: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    const put = controller.expectOne(PUT_PROGRESS);
+    expect(put.request.body).toMatchObject({ paragraph_index: 0, read_status: 'reading' });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+
+    controller.verify();
+  });
+
+  it('evaluates completion after render so a one block document becomes finished', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    await openDoc({
+      markdown: SINGLE_BLOCK_MARKDOWN,
+      progress: { paragraph_index: 0, read_status: 'reading' },
+    });
+
+    // The single block is the last one, so rendering it completes the document.
+    const put = controller.expectOne(PUT_PROGRESS);
+    expect(put.request.body).toEqual({
+      paragraph_index: 0,
+      pdf_page: 1,
+      read_status: 'finished',
+      view: 'reflow',
+    });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+
+    controller.verify();
+  });
+
   it('opening an unread document sets reading', async () => {
     const controller = TestBed.inject(HttpTestingController);
     await openDoc({ progress: { read_status: 'unread', paragraph_index: 0 } });
@@ -317,7 +433,13 @@ describe('Reader', () => {
       '100%',
     );
 
-    TestBed.inject(HttpTestingController).verify();
+    // The one block document is complete after render, so it PUTs finished.
+    const controller = TestBed.inject(HttpTestingController);
+    const put = controller.expectOne(PUT_PROGRESS);
+    expect(put.request.body).toMatchObject({ paragraph_index: 0, read_status: 'finished' });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+
+    controller.verify();
   });
 
   it('tapping the page hides both bars and tapping again shows them', async () => {
