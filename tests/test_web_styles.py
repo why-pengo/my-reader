@@ -83,3 +83,54 @@ def test_every_control_is_at_least_44_by_44px():
         ".library__pdf-link",
     ):
         _assert_declares(selector, min_width="44px", min_height="44px")
+
+
+READER_TEMPLATE = (WEB / "app" / "reader" / "reader.html").read_text()
+
+
+def test_the_reader_shows_a_64px_top_bar_with_a_back_link_the_title_a_pdf_link_and_an_aa_button():
+    _assert_declares(
+        ".reader__top",
+        height="64px",
+        background="var(--color-bar)",
+        border_bottom="1px solid var(--color-line)",
+    )
+    for cls in ("reader__back", "reader__title", "reader__pdf", "reader__aa"):
+        assert cls in READER_TEMPLATE
+
+
+def test_the_reader_shows_a_56px_bottom_bar_with_chapter_n_of_m_a_progress_track_and_percentage():
+    _assert_declares(".reader__bottom", height="56px")
+    _assert_declares(".reader__track", height="4px", background="var(--color-line)")
+    _assert_declares(".reader__fill", background="var(--color-accent)")
+
+
+def test_the_text_column_is_centred_with_max_width_equal_to_the_column_width_setting_and_padding_96px_top_40px_sides_120px_bottom():
+    _assert_declares(".reader__column", margin="0 auto", max_width="var(--column-width)")
+    _assert_declares(".reader__column", padding="96px 40px 120px")
+    _assert_declares(":root", **{"--column-width": "640px"})
+
+
+def test_h1_renders_at_1_45em_bold_and_h2_at_1_1em_bold_in_the_accent_colour():
+    _assert_declares(".reader__column h1", font_size="1.45em", font_weight="700")
+    _assert_declares(
+        ".reader__column h2", font_size="1.1em", font_weight="700", color="var(--color-accent)"
+    )
+
+
+def test_figures_render_on_a_white_backing_with_an_8px_radius_and_filter_invert_1_hue_rotate_180deg():
+    _assert_declares(
+        ".reader__block img",
+        background="#fff",
+        border_radius="8px",
+        filter="invert(1) hue-rotate(180deg)",
+    )
+
+
+def test_every_reader_control_is_at_least_44_by_44px():
+    for selector in (".reader__back", ".reader__pdf", ".reader__aa"):
+        _assert_declares(selector, min_width="44px", min_height="44px")
+
+
+def test_a_saved_paragraph_scrolls_clear_of_the_64px_top_bar():
+    _assert_declares(".reader__block", scroll_margin_top="64px")
