@@ -117,17 +117,26 @@ describe('Library', () => {
     expect(post.request.body instanceof FormData).toBe(true);
     post.flush(doc({ id: 'p1', title: 'Book' }), { status: 201, statusText: 'Created' });
     await settle(fixture);
+    // The service refreshes the list after a successful upload.
+    controller
+      .expectOne({ method: 'GET', url: '/api/documents' })
+      .flush([doc({ id: 'p1', title: 'Book' })]);
+    await settle(fixture);
 
     let rows = fixture.nativeElement.querySelectorAll('.library__row');
     expect(rows).toHaveLength(1);
     expect(rows[0].textContent).toContain('Book');
-    controller.expectNone({ method: 'GET', url: '/api/documents' });
 
     const second = await upload(fixture, controller, 'notes.md', 'text/markdown');
     second.flush(doc({ id: 'm1', title: 'Notes', kind: 'markdown' }), {
       status: 201,
       statusText: 'Created',
     });
+    await settle(fixture);
+    controller.expectOne({ method: 'GET', url: '/api/documents' }).flush([
+      doc({ id: 'm1', title: 'Notes', kind: 'markdown' }),
+      doc({ id: 'p1', title: 'Book' }),
+    ]);
     await settle(fixture);
 
     rows = fixture.nativeElement.querySelectorAll('.library__row');
@@ -202,6 +211,8 @@ describe('Library', () => {
     controller
       .expectOne({ method: 'DELETE', url: '/api/documents/d1' })
       .flush(null, { status: 204, statusText: 'No Content' });
+    await settle(fixture);
+    controller.expectOne({ method: 'GET', url: '/api/documents' }).flush([]);
     await settle(fixture);
 
     expect(fixture.nativeElement.querySelectorAll('.library__row')).toHaveLength(0);
