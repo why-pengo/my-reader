@@ -63,12 +63,6 @@ const SINGLE_BLOCK_MARKDOWN = 'Just one block.\n';
 
 const PUT_PROGRESS = { method: 'PUT' as const, url: '/api/documents/d1/progress' };
 
-function noContent(controller: HttpTestingController): void {
-  controller
-    .expectOne(PUT_PROGRESS)
-    .flush(null, { status: 204, statusText: 'No Content' });
-}
-
 describe('Reader', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -194,11 +188,12 @@ describe('Reader', () => {
 
   it('reopening a document scrolls to its saved paragraph', async () => {
     const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = vi.fn();
     vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
       scrolled.push(this);
     });
 
-    const fixture = await openDoc({
+    await openDoc({
       progress: { paragraph_index: 2, read_status: 'reading' },
       markdown: MARKDOWN,
     });
