@@ -54,7 +54,7 @@ export class Library implements OnInit {
   }
 
   remove(doc: Document): void {
-    this.documentsService.remove(doc.id);
+    this.documentsService.remove(doc);
     this.confirmingId.set(null);
   }
 }

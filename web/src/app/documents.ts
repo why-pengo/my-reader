@@ -32,16 +32,19 @@ export class DocumentsService {
 
   private pollingHandle: ReturnType<typeof setInterval> | null = null;
   private inFlight = false;
+  private listRequest = 0;
+  private readonly blockCounts = new Map<string, number>();
 
-  load(): void {
-    if (this.inFlight) return;
+  load(force = false): void {
+    if (this.inFlight && !force) return;
+    const request = ++this.listRequest;
     this.inFlight = true;
 
     this.http.get<Document[]>('/api/documents').subscribe({
       next: (docs) => {
-        this.documents.set(docs);
-        this.percents.set({});
+        if (request !== this.listRequest) return;
         this.inFlight = false;
+        this.documents.set(docs);
 
         const anyActive = docs.some((d) => d.status === 'queued' || d.status === 'converting');
         if (anyActive) {
@@ -52,29 +55,48 @@ export class DocumentsService {
 
         docs
           .filter((d) => d.status === 'ready' && d.read_status === 'reading')
-          .forEach((d) => {
-            forkJoin([
-              this.http.get<Progress>(`/api/documents/${d.id}/progress`),
-              this.http.get<string>(`/api/documents/${d.id}/markdown`, { responseType: 'text' as 'json' }),
-            ]).subscribe({
-              next: ([prog, markdown]) => {
-                const total = blockCount(markdown);
-                const pct =
-                  total <= 1
-                    ? 100
-                    : Math.min(100, Math.max(0, Math.round((100 * prog.paragraph_index) / (total - 1))));
-                this.percents.update((p) => ({ ...p, [d.id]: pct }));
-              },
-              error: () => {
-                // ignore
-              },
-            });
-          });
+          .forEach((d) => this.enrich(d));
       },
       error: () => {
-        this.inFlight = false;
+        if (request === this.listRequest) this.inFlight = false;
       },
     });
+  }
+
+  private enrich(doc: Document): void {
+    const cached = this.blockCounts.get(doc.id);
+    if (cached !== undefined) {
+      this.http.get<Progress>(`/api/documents/${doc.id}/progress`).subscribe({
+        next: (prog) => this.setPercent(doc.id, cached, prog.paragraph_index),
+        error: () => {
+          // ignore
+        },
+      });
+      return;
+    }
+    forkJoin([
+      this.http.get<Progress>(`/api/documents/${doc.id}/progress`),
+      this.http.get<string>(`/api/documents/${doc.id}/markdown`, {
+        responseType: 'text' as 'json',
+      }),
+    ]).subscribe({
+      next: ([prog, markdown]) => {
+        const total = blockCount(markdown);
+        this.blockCounts.set(doc.id, total);
+        this.setPercent(doc.id, total, prog.paragraph_index);
+      },
+      error: () => {
+        // ignore
+      },
+    });
+  }
+
+  private setPercent(id: string, total: number, paragraphIndex: number): void {
+    const pct =
+      total <= 1
+        ? 100
+        : Math.min(100, Math.max(0, Math.round((100 * paragraphIndex) / (total - 1))));
+    this.percents.update((p) => ({ ...p, [id]: pct }));
   }
 
   private startPolling(): void {
@@ -100,6 +122,7 @@ export class DocumentsService {
         if (doc.status === 'queued' || doc.status === 'converting') {
           this.startPolling();
         }
+        this.load(true);
       },
       error: (err: HttpErrorResponse) => {
         if (err.status === 409) {
@@ -107,8 +130,18 @@ export class DocumentsService {
           const id = errorDetail?.id;
           if (id) {
             const existing = this.documents().find((d) => d.id === id);
-            const title = existing?.title ?? file.name;
-            this.notice.set(`Already in your library: ${title}.`);
+            if (existing) {
+              this.notice.set(`Already in your library: ${existing.title}.`);
+            } else {
+              this.http.get<Document>(`/api/documents/${id}`).subscribe({
+                next: (doc) => {
+                  this.notice.set(`Already in your library: ${doc.title}.`);
+                },
+                error: () => {
+                  this.notice.set(`Already in your library: ${file.name}.`);
+                },
+              });
+            }
           }
         } else {
           const msg =
@@ -119,10 +152,14 @@ export class DocumentsService {
     });
   }
 
-  remove(id: string): void {
-    this.http.delete(`/api/documents/${id}`).subscribe({
+  remove(doc: Document): void {
+    this.http.delete(`/api/documents/${doc.id}`).subscribe({
       next: () => {
-        this.documents.update((docs) => docs.filter((d) => d.id !== id));
+        this.documents.update((docs) => docs.filter((d) => d.id !== doc.id));
+        this.load(true);
+      },
+      error: () => {
+        this.notice.set(`Could not delete ${doc.title}.`);
       },
     });
   }

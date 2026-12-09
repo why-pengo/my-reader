@@ -2,7 +2,15 @@
   <header class="library__header">
     <h1 class="library__heading">Library</h1>
     <button type="button" class="library__add" (click)="fileInput.click()">Add PDF or Markdown</button>
-    <input #fileInput class="library__file" type="file" accept=".pdf,.md" (change)="onFile($event)" />
+    <input
+      #fileInput
+      class="library__file"
+      type="file"
+      accept=".pdf,.md"
+      tabindex="-1"
+      aria-hidden="true"
+      (change)="onFile($event)"
+    />
   </header>
 
   @if (notice()) {

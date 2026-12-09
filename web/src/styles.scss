@@ -140,6 +140,10 @@ body {
 }
 
 .library__title {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
   font-family: OpenDyslexic, system-ui, sans-serif;
   font-size: 19px;
   font-weight: 700;
@@ -185,6 +189,10 @@ body {
 }
 
 .library__pdf-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
   font: 14px system-ui, sans-serif;
   color: var(--color-accent);
 }
