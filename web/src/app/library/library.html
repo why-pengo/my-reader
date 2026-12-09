@@ -1,0 +1,49 @@
+<section class="library">
+  <header class="library__header">
+    <h1 class="library__heading">Library</h1>
+    <button type="button" class="library__add" (click)="fileInput.click()">Add PDF or Markdown</button>
+    <input #fileInput class="library__file" type="file" accept=".pdf,.md" (change)="onFile($event)" />
+  </header>
+
+  @if (notice()) {
+    <p class="library__notice" role="status">{{ notice() }}</p>
+  }
+
+  <ul class="library__list">
+    @for (doc of documents(); track doc.id) {
+      <li class="library__row">
+        <span class="library__badge">{{ doc.kind === 'pdf' ? 'PDF' : 'MD' }}</span>
+        <div class="library__body">
+          <a class="library__title" [routerLink]="['/read', doc.id]">{{ doc.title }}</a>
+          <span class="library__meta">{{ meta(doc) }}</span>
+          @if (doc.status === 'ready') {
+            <div class="library__progress">
+              <div class="library__progress-track">
+                <div class="library__progress-fill" [style.width.%]="percent(doc)"></div>
+              </div>
+              <span class="library__progress-label">{{ label(doc) }}</span>
+            </div>
+          }
+          @if (doc.status === 'failed') {
+            <span class="library__error">Conversion failed: {{ doc.error }}.</span>
+            <a class="library__pdf-link" [routerLink]="['/read', doc.id, 'pdf']">Open the PDF view</a>
+          }
+        </div>
+        @if (confirmingId() === doc.id) {
+          <div class="library__confirm">
+            Delete {{ doc.title }}?
+            <button type="button" class="library__confirm-delete" (click)="remove(doc)">Delete</button>
+            <button type="button" class="library__confirm-cancel" (click)="cancelRemove()">Cancel</button>
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="library__delete"
+            [attr.aria-label]="'Delete ' + doc.title"
+            (click)="askRemove(doc)"
+          >Delete</button>
+        }
+      </li>
+    }
+  </ul>
+</section>
