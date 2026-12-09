@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import type { WritableSignal } from '@angular/core';
+import type { Signal, WritableSignal } from '@angular/core';
 
 export type PaletteName = 'Charcoal' | 'Black' | 'Slate' | 'Warm';
 export type SettingName =
@@ -127,19 +127,34 @@ function defaultSettings(): StoredSettings {
 
 @Injectable({ providedIn: 'root' })
 export class SettingsStore {
-  readonly textSize: WritableSignal<number> = signal(SETTING_SPECS.textSize.default);
-  readonly lineHeight: WritableSignal<number> = signal(SETTING_SPECS.lineHeight.default);
-  readonly letterSpacing: WritableSignal<number> = signal(SETTING_SPECS.letterSpacing.default);
-  readonly wordSpacing: WritableSignal<number> = signal(SETTING_SPECS.wordSpacing.default);
-  readonly columnWidth: WritableSignal<number> = signal(SETTING_SPECS.columnWidth.default);
-  readonly palette: WritableSignal<PaletteName> = signal('Charcoal');
+  private readonly textSizeState: WritableSignal<number> = signal(SETTING_SPECS.textSize.default);
+  private readonly lineHeightState: WritableSignal<number> = signal(
+    SETTING_SPECS.lineHeight.default,
+  );
+  private readonly letterSpacingState: WritableSignal<number> = signal(
+    SETTING_SPECS.letterSpacing.default,
+  );
+  private readonly wordSpacingState: WritableSignal<number> = signal(
+    SETTING_SPECS.wordSpacing.default,
+  );
+  private readonly columnWidthState: WritableSignal<number> = signal(
+    SETTING_SPECS.columnWidth.default,
+  );
+  private readonly paletteState: WritableSignal<PaletteName> = signal('Charcoal');
+
+  readonly textSize: Signal<number> = this.textSizeState.asReadonly();
+  readonly lineHeight: Signal<number> = this.lineHeightState.asReadonly();
+  readonly letterSpacing: Signal<number> = this.letterSpacingState.asReadonly();
+  readonly wordSpacing: Signal<number> = this.wordSpacingState.asReadonly();
+  readonly columnWidth: Signal<number> = this.columnWidthState.asReadonly();
+  readonly palette: Signal<PaletteName> = this.paletteState.asReadonly();
 
   private readonly setters: Record<SettingName, WritableSignal<number>> = {
-    textSize: this.textSize,
-    lineHeight: this.lineHeight,
-    letterSpacing: this.letterSpacing,
-    wordSpacing: this.wordSpacing,
-    columnWidth: this.columnWidth,
+    textSize: this.textSizeState,
+    lineHeight: this.lineHeightState,
+    letterSpacing: this.letterSpacingState,
+    wordSpacing: this.wordSpacingState,
+    columnWidth: this.columnWidthState,
   };
 
   constructor() {
@@ -149,7 +164,7 @@ export class SettingsStore {
       this.setters[name].set(value);
       this.applySetting(name, value);
     }
-    this.palette.set(stored.palette);
+    this.paletteState.set(stored.palette);
     this.applyPalette(stored.palette);
   }
 
@@ -161,7 +176,7 @@ export class SettingsStore {
   }
 
   setPalette(name: PaletteName): void {
-    this.palette.set(name);
+    this.paletteState.set(name);
     this.applyPalette(name);
     this.persist();
   }
