@@ -103,6 +103,8 @@ export class Reader implements OnInit, OnDestroy {
                 progress.read_status !== 'finished'
               ) {
                 this.commitSave(savedIndex, 'finished');
+              } else if (rendered.blocks.length > 1 && progress.read_status !== 'finished') {
+                this.finishIfLastBlockShown(lastIndex);
               }
             });
         });
@@ -147,6 +149,20 @@ export class Reader implements OnInit, OnDestroy {
       return false;
     }
     return window.scrollY + window.innerHeight >= scrollHeight - 2;
+  }
+
+  /** A document that ends on screen never scrolls, so check once after the first render. */
+  private finishIfLastBlockShown(lastIndex: number): void {
+    afterNextRender(() => {
+      const last = this.host.nativeElement.querySelector(
+        `[data-p="${lastIndex}"]`,
+      ) as HTMLElement | null;
+      const bottom = last?.getBoundingClientRect().bottom ?? 0;
+      if (bottom > 0 && bottom <= window.innerHeight) {
+        this.currentIndex.set(lastIndex);
+        this.commitSave(lastIndex, 'finished');
+      }
+    }, { injector: this.injector });
   }
 
   private scrollTo(index: number): void {

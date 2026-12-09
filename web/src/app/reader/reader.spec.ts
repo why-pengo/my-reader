@@ -320,6 +320,50 @@ describe('Reader', () => {
     controller.verify();
   });
 
+  it('a multi-block document that ends on screen is saved as finished on open', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    // Every block sits inside the viewport, so the page cannot scroll.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      bottom: 400,
+      top: 300,
+      left: 0,
+      right: 0,
+      width: 0,
+      height: 100,
+      x: 0,
+      y: 300,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    const fixture = await openDoc({
+      markdown: MARKDOWN,
+      progress: { paragraph_index: 0, read_status: 'reading' },
+    });
+
+    const last = fixture.nativeElement.querySelectorAll('.reader__block').length - 1;
+    const put = controller.expectOne(PUT_PROGRESS);
+    expect(put.request.body).toEqual({
+      paragraph_index: last,
+      pdf_page: 1,
+      read_status: 'finished',
+      view: 'reflow',
+    });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+
+    controller.verify();
+  });
+
+  it('a multi-block document that runs past the screen is not finished on open', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    await openDoc({
+      markdown: MARKDOWN,
+      progress: { paragraph_index: 0, read_status: 'reading' },
+    });
+
+    controller.expectNone(PUT_PROGRESS);
+    controller.verify();
+  });
+
   it('evaluates completion after render so a one block document becomes finished', async () => {
     const controller = TestBed.inject(HttpTestingController);
     await openDoc({
