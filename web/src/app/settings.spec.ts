@@ -191,4 +191,24 @@ describe('SettingsStore', () => {
     expect(corrupt.palette()).toBe('Charcoal');
     expect(css('--text-size')).toBe('22px');
   });
+
+  it('does not expose writable signals that bypass clamping, CSS updates and persistence', () => {
+    const store = new SettingsStore();
+    const readings = [
+      store.textSize,
+      store.lineHeight,
+      store.letterSpacing,
+      store.wordSpacing,
+      store.columnWidth,
+      store.palette,
+    ];
+    for (const reading of readings) {
+      expect('set' in reading).toBe(false);
+      expect('update' in reading).toBe(false);
+    }
+    store.set('textSize', 26);
+    expect(store.textSize()).toBe(26);
+    expect(css('--text-size')).toBe('26px');
+    expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toContain('"textSize":26');
+  });
 });
