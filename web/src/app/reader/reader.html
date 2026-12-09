@@ -1,0 +1,34 @@
+<article class="reader">
+  @if (!barsHidden()) {
+    <header class="reader__top">
+      <a class="reader__back" routerLink="/" aria-label="Back to the library">Library</a>
+      <span class="reader__title">{{ title() }}</span>
+      @if (kind() === 'pdf') {
+        <a class="reader__pdf" [routerLink]="['/read', id, 'pdf']">PDF</a>
+      }
+      <button class="reader__aa" type="button">Aa</button>
+    </header>
+  }
+  <main
+    class="reader__page"
+    tabindex="0"
+    (click)="toggleBars()"
+    (keydown.enter)="toggleBars()"
+    (keydown.space)="toggleBars()"
+  >
+    <div class="reader__column">
+      @for (block of blocks(); track block.index) {
+        <div class="reader__block" [attr.data-p]="block.index" [innerHTML]="block.html"></div>
+      }
+    </div>
+  </main>
+  @if (!barsHidden()) {
+    <footer class="reader__bottom">
+      <span class="reader__chapter">Chapter {{ chapter().number }} of {{ chapter().total }}</span>
+      <div class="reader__track">
+        <div class="reader__fill" [style.width.%]="percent()"></div>
+      </div>
+      <span class="reader__percent">{{ percent() }}%</span>
+    </footer>
+  }
+</article>
