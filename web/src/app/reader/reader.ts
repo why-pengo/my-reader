@@ -8,6 +8,7 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -32,6 +33,8 @@ export class Reader implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
+
+  readonly aaButton = viewChild<ElementRef<HTMLButtonElement>>('aaButton');
 
   readonly id = this.route.snapshot.paramMap.get('id') ?? '';
 
@@ -230,5 +233,8 @@ export class Reader implements OnInit, OnDestroy {
 
   closeSheet(): void {
     this.sheetOpen.set(false);
+    afterNextRender(() => this.aaButton()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 }

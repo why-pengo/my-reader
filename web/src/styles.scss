@@ -247,10 +247,6 @@ body {
   background: var(--color-bg);
   color: var(--color-fg);
   font-family: OpenDyslexic, system-ui, sans-serif;
-  font-size: var(--text-size);
-  line-height: var(--line-height);
-  letter-spacing: var(--letter-spacing);
-  word-spacing: var(--word-spacing);
 }
 
 .reader__top {
@@ -262,6 +258,10 @@ body {
   gap: 16px;
   height: 64px;
   padding: 0 16px;
+  font-size: 14px;
+  line-height: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
   background: var(--color-bar);
   border-bottom: 1px solid var(--color-line);
 }
@@ -301,6 +301,10 @@ body {
   margin: 0 auto;
   max-width: var(--column-width);
   padding: 96px 40px 120px;
+  font-size: var(--text-size);
+  line-height: var(--line-height);
+  letter-spacing: var(--letter-spacing);
+  word-spacing: var(--word-spacing);
 }
 
 .reader__block {
@@ -319,6 +323,10 @@ body {
   gap: 16px;
   height: 56px;
   padding: 0 16px;
+  font-size: 14px;
+  line-height: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
   background: var(--color-bar);
   border-top: 1px solid var(--color-line);
 }
@@ -380,6 +388,10 @@ body {
   max-height: 85vh;
   padding: 20px 16px 24px;
   overflow-y: auto;
+  font-size: 14px;
+  line-height: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
   background: var(--color-bar);
   border-radius: 20px 20px 0 0;
   font-family: system-ui, sans-serif;

@@ -6,7 +6,7 @@
       @if (kind() === 'pdf') {
         <a class="reader__pdf" [routerLink]="['/read', id, 'pdf']">PDF</a>
       }
-      <button class="reader__aa" type="button" (click)="openSheet()">Aa</button>
+      <button #aaButton class="reader__aa" type="button" (click)="openSheet()">Aa</button>
     </header>
   }
   <main

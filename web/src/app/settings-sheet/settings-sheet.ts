@@ -1,4 +1,11 @@
-import { Component, inject, output } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  ElementRef,
+  inject,
+  Injector,
+  output,
+} from '@angular/core';
 
 import {
   PALETTE_NAMES,
@@ -21,6 +28,20 @@ import type { PaletteName, SettingName } from '../settings';
 })
 export class SettingsSheet {
   private readonly store = inject(SettingsStore);
+  private readonly host = inject(ElementRef<HTMLElement>);
+
+  constructor() {
+    const injector = inject(Injector);
+    afterNextRender(
+      () => {
+        const first = this.host.nativeElement.querySelector(
+          'input.settings-sheet__slider',
+        ) as HTMLInputElement | null;
+        first?.focus();
+      },
+      { injector },
+    );
+  }
 
   /** Emitted when Done is pressed so the reader can close the sheet. */
   readonly done = output<void>();
