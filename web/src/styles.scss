@@ -364,3 +364,25 @@ body {
   border-radius: 8px;
   filter: invert(1) hue-rotate(180deg);
 }
+
+.pdf__pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 40px 120px;
+}
+
+.pdf__page {
+  width: 100%;
+  max-width: var(--column-width);
+  scroll-margin-top: 64px;
+  background: var(--color-bg);
+}
+
+.pdf__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: invert(1) hue-rotate(180deg);
+}
