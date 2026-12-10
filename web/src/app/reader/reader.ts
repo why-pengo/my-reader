@@ -218,6 +218,12 @@ export class Reader implements OnInit, OnDestroy {
       .subscribe();
   }
 
+  /** Space toggles the bars like a tap; without preventDefault it would also scroll a page. */
+  onSpace(event: Event): void {
+    event.preventDefault();
+    this.toggleBars();
+  }
+
   toggleBars(): void {
     // The sheet keeps the bars shown (docs/design.md, Reader): a tap above the
     // open sheet must not hide them.
