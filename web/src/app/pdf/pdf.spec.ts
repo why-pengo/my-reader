@@ -359,7 +359,7 @@ describe('PdfView', () => {
     window.dispatchEvent(new Event('scroll'));
     stubPageRects(fixture, { 1: 32, 2: 32, 3: 32, 4: 500 });
     window.dispatchEvent(new Event('scroll'));
-    expect(controller.match(PUT_PROGRESS)).toHaveLength(1);
+    expect(controller.match(PUT_PROGRESS)).toHaveLength(0);
 
     // Once the in-flight save settles, the coalesced latest page goes out.
     first.flush({
