@@ -88,6 +88,11 @@ describe('Reader', () => {
     Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });
   });
 
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute('style');
+  });
+
   interface OpenOptions {
     doc?: Partial<Doc>;
     progress?: Partial<Progress>;
@@ -433,6 +438,46 @@ describe('Reader', () => {
     expect(markdownTop.querySelector('span.reader__title')?.textContent?.trim()).toBe('Notes');
     expect(markdownTop.querySelector('a.reader__pdf')).toBeNull();
     expect(markdownTop.querySelector('button.reader__aa')).not.toBeNull();
+
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('the Aa button opens a bottom sheet with the settings, and Done closes it', async () => {
+    const fixture = await openDoc({});
+    const aaBtn = fixture.nativeElement.querySelector('button.reader__aa') as HTMLButtonElement;
+    aaBtn.click();
+    fixture.detectChanges();
+
+    const sheet = fixture.nativeElement.querySelector('section.settings-sheet');
+    expect(sheet).not.toBeNull();
+    const sliders = fixture.nativeElement.querySelectorAll('input[type="range"]');
+    expect(sliders).toHaveLength(5);
+
+    const doneBtn = fixture.nativeElement.querySelector('button.settings-sheet__done') as HTMLButtonElement;
+    doneBtn.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('section.settings-sheet')).toBeNull();
+
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('moving a slider in the sheet changes the reader text at once without closing the sheet', async () => {
+    const fixture = await openDoc({});
+    const aaBtn = fixture.nativeElement.querySelector('button.reader__aa') as HTMLButtonElement;
+    aaBtn.click();
+    fixture.detectChanges();
+
+    const sheet = fixture.nativeElement.querySelector('section.settings-sheet');
+    expect(sheet).not.toBeNull();
+
+    const slider = fixture.nativeElement.querySelector('input[data-setting="textSize"]') as HTMLInputElement;
+    slider.value = '30';
+    slider.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(document.documentElement.style.getPropertyValue('--text-size')).toBe('30px');
+    expect(fixture.nativeElement.querySelector('section.settings-sheet')).not.toBeNull();
 
     TestBed.inject(HttpTestingController).verify();
   });
