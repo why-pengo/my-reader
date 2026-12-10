@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 
 import { PdfView } from './pdf';
@@ -9,7 +9,9 @@ import { PdfView } from './pdf';
 // The component draws through pdfjs-dist. A vi.mock factory cannot close over a plain
 // const declared below it (it fails with "getDocument is not a function"), so the mocks
 // live in vi.hoisted. The component imports GlobalWorkerOptions, so the mock exports it.
-const { getDocument, getPage, render } = vi.hoisted(() => {
+// The loading task's destroy() belongs to the task object getDocument returns; the
+// component does not import it, so it stays out of the vi.mock factory.
+const { getDocument, getPage, render, destroy } = vi.hoisted(() => {
   const render = vi.fn(() => ({ promise: Promise.resolve() }));
   const getPage = vi.fn(() =>
     Promise.resolve({
@@ -17,14 +19,37 @@ const { getDocument, getPage, render } = vi.hoisted(() => {
       render,
     }),
   );
-  const getDocument = vi.fn(() => ({ promise: Promise.resolve({ numPages: 3, getPage }) }));
-  return { getDocument, getPage, render };
+  const destroy = vi.fn(() => Promise.resolve());
+  const getDocument = vi.fn(() => ({
+    promise: Promise.resolve({ numPages: 3, getPage }),
+    destroy,
+  }));
+  return { getDocument, getPage, render, destroy };
 });
 
 vi.mock('pdfjs-dist', () => ({ getDocument, GlobalWorkerOptions: { workerSrc: '' } }));
 
 function els<T extends Element>(nodeList: NodeListOf<T>): T[] {
   return Array.from(nodeList);
+}
+
+// A promise plus its settles, for tests that hold the component mid-load.
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+// Runs the fixture through two stable cycles so queued renders and scrolls land.
+async function settle(fixture: ComponentFixture<PdfView>): Promise<void> {
+  await fixture.whenStable();
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
 }
 
 interface Doc {
@@ -78,6 +103,7 @@ describe('PdfView', () => {
     getDocument.mockClear();
     getPage.mockClear();
     render.mockClear();
+    destroy.mockClear();
     // jsdom has no scrollIntoView; the component calls it on the saved page when opening.
     Element.prototype.scrollIntoView = vi.fn();
     TestBed.configureTestingModule({
@@ -148,12 +174,10 @@ describe('PdfView', () => {
   }
 
   it('opening the PDF view renders the source PDF pages from the source endpoint', async () => {
+    const controller = TestBed.inject(HttpTestingController);
     const fixture = await openPdfView();
 
     expect(getDocument).toHaveBeenCalledWith({ url: '/api/documents/d1/source' });
-    // getPage called with 1, 2, 3 in that order; render called three times.
-    expect(getPage.mock.calls).toEqual([[1], [2], [3]]);
-    expect(render).toHaveBeenCalledTimes(3);
 
     const pages = els(fixture.nativeElement.querySelectorAll('.pdf__page'));
     expect(pages).toHaveLength(3);
@@ -161,21 +185,49 @@ describe('PdfView', () => {
     pages.forEach((page) => {
       expect(page.querySelector('canvas.pdf__canvas')).not.toBeNull();
     });
+
+    // Lazy rendering: the opening window covers pages 1 and 2; page 3 stays a 0x0
+    // placeholder until it enters the window.
+    expect(render).toHaveBeenCalledTimes(2);
     const canvases = els(
       fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
     );
     expect(canvases).toHaveLength(3);
-    // Each render drew into that page's own canvas at the viewport size (600x800 at scale
-    // 1): the pages are drawn into the DOM, not just fetched. The pdfjs mock is untyped,
-    // so the per-call argument shape is recovered with a cast.
-    const renderCalls = render.mock.calls as unknown as { canvas: HTMLCanvasElement }[][];
-    canvases.forEach((canvas, i) => {
-      expect(renderCalls[i][0].canvas).toBe(canvas);
-      expect(canvas.width).toBe(600);
-      expect(canvas.height).toBe(800);
-    });
+    expect(canvases[0].width).toBe(600);
+    expect(canvases[0].height).toBe(800);
+    expect(canvases[1].width).toBe(600);
+    expect(canvases[1].height).toBe(800);
+    expect(canvases[2].width).toBe(0);
+    expect(canvases[2].height).toBe(0);
 
-    TestBed.inject(HttpTestingController).verify();
+    // Scrolling page 3 into view extends the window; it is drawn from the source too.
+    stubPageRects(fixture, { 1: 32, 2: 32, 3: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    const put = controller.expectOne(PUT_PROGRESS);
+    expect(put.request.body).toEqual({
+      paragraph_index: 7,
+      pdf_page: 3,
+      read_status: 'reading',
+      view: 'pdf',
+    });
+    put.flush({
+      document_id: 'd1',
+      paragraph_index: 7,
+      pdf_page: 3,
+      read_status: 'reading',
+      view: 'pdf',
+      updated_at: '2026-12-09T00:00:00Z',
+    });
+    await settle(fixture);
+
+    expect(render).toHaveBeenCalledTimes(3);
+    const afterScroll = els(
+      fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+    );
+    expect(afterScroll[2].width).toBe(600);
+    expect(afterScroll[2].height).toBe(800);
+
+    controller.verify();
   });
 
   it('changing page saves pdf_page with PUT progress and sets view pdf', async () => {
@@ -243,5 +295,173 @@ describe('PdfView', () => {
     });
 
     TestBed.inject(HttpTestingController).verify();
+  });
+
+  it(
+    'sizes the pages before restoring the saved page and ignores scroll until restoration finishes',
+    async () => {
+      const controller = TestBed.inject(HttpTestingController);
+      const page1 = deferred<Awaited<ReturnType<typeof getPage>>>();
+      getPage.mockReturnValueOnce(page1.promise);
+
+      const scrolled: Element[] = [];
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+        scrolled.push(this);
+      });
+
+      // openPdfView awaits stability, which would block on the pending page 1, so the
+      // GET flushes are written by hand.
+      const fixture = TestBed.createComponent(PdfView);
+      fixture.detectChanges();
+      controller.expectOne({ method: 'GET', url: '/api/documents/d1' }).flush(doc());
+      fixture.detectChanges();
+      controller
+        .expectOne({ method: 'GET', url: '/api/documents/d1/progress' })
+        .flush(progress({ pdf_page: 3 }));
+
+      // Page 1's viewport has not resolved: nothing is restored and scrolls are ignored.
+      expect(scrolled).toHaveLength(0);
+      window.dispatchEvent(new Event('scroll'));
+      controller.expectNone(PUT_PROGRESS);
+
+      page1.resolve({
+        getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+        render,
+      });
+      await settle(fixture);
+
+      expect(scrolled).toHaveLength(1);
+      expect((scrolled[0] as HTMLElement).getAttribute('data-page')).toBe('3');
+      const firstPage = fixture.nativeElement.querySelector('.pdf__page') as HTMLElement;
+      // The placeholder is sized from page 1's viewport before the scroll restore.
+      expect(firstPage.style.aspectRatio.replace(/\s/g, '')).toBe('600/800');
+      controller.expectNone(PUT_PROGRESS);
+      controller.verify();
+    },
+  );
+
+  it('serializes progress saves and coalesces them to the latest page', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    getDocument.mockReturnValueOnce({
+      promise: Promise.resolve({ numPages: 5, getPage }),
+      destroy,
+    });
+    const fixture = await openPdfView();
+
+    // Page 2 becomes current while its save is in flight; the PUT is not flushed yet.
+    stubPageRects(fixture, { 1: 32, 2: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    const first = controller.expectOne(PUT_PROGRESS);
+    expect(first.request.body).toMatchObject({ pdf_page: 2 });
+
+    // Later page changes coalesce instead of piling up PUTs.
+    stubPageRects(fixture, { 1: 32, 2: 32, 3: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    stubPageRects(fixture, { 1: 32, 2: 32, 3: 32, 4: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    expect(controller.match(PUT_PROGRESS)).toHaveLength(1);
+
+    // Once the in-flight save settles, the coalesced latest page goes out.
+    first.flush({
+      document_id: 'd1',
+      paragraph_index: 7,
+      pdf_page: 2,
+      read_status: 'reading',
+      view: 'pdf',
+      updated_at: '2026-12-09T00:00:00Z',
+    });
+    const coalesced = controller.expectOne(PUT_PROGRESS);
+    // paragraph_index and read_status are preserved from the progress GET.
+    expect(coalesced.request.body).toEqual({
+      paragraph_index: 7,
+      pdf_page: 4,
+      read_status: 'reading',
+      view: 'pdf',
+    });
+    coalesced.flush({
+      document_id: 'd1',
+      paragraph_index: 7,
+      pdf_page: 4,
+      read_status: 'reading',
+      view: 'pdf',
+      updated_at: '2026-12-09T00:00:00Z',
+    });
+    controller.verify();
+  });
+
+  it('renders only the visible and nearby pages and releases distant canvases', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    getDocument.mockReturnValueOnce({
+      promise: Promise.resolve({ numPages: 5, getPage }),
+      destroy,
+    });
+    const fixture = await openPdfView();
+
+    // The opening window is pages 1 and 2; the rest are 0x0 placeholders.
+    expect(render).toHaveBeenCalledTimes(2);
+    const canvases = els(
+      fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+    );
+    expect(canvases).toHaveLength(5);
+    expect(canvases[0].width).toBe(600);
+    expect(canvases[0].height).toBe(800);
+    expect(canvases[1].width).toBe(600);
+    expect(canvases[1].height).toBe(800);
+    canvases.slice(2).forEach((canvas) => {
+      expect(canvas.width).toBe(0);
+      expect(canvas.height).toBe(0);
+    });
+
+    // Page 4 becomes current: the window moves to pages 3..5 and the old canvases go.
+    stubPageRects(fixture, { 1: 32, 2: 32, 3: 32, 4: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    const put = controller.expectOne(PUT_PROGRESS);
+    expect(put.request.body).toMatchObject({ pdf_page: 4 });
+    put.flush({
+      document_id: 'd1',
+      paragraph_index: 7,
+      pdf_page: 4,
+      read_status: 'reading',
+      view: 'pdf',
+      updated_at: '2026-12-09T00:00:00Z',
+    });
+    await settle(fixture);
+
+    const afterScroll = els(
+      fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+    );
+    expect(afterScroll[0].width).toBe(0);
+    expect(afterScroll[0].height).toBe(0);
+    expect(afterScroll[1].width).toBe(0);
+    expect(afterScroll[1].height).toBe(0);
+    afterScroll.slice(2).forEach((canvas) => {
+      expect(canvas.width).toBe(600);
+      expect(canvas.height).toBe(800);
+    });
+    expect(render).toHaveBeenCalledTimes(5);
+
+    controller.verify();
+  });
+
+  it('destroying the view destroys the PDF loading task and ignores a late load', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    const late = deferred<{ numPages: number; getPage: typeof getPage }>();
+    getDocument.mockReturnValueOnce({ promise: late.promise, destroy });
+
+    const fixture = TestBed.createComponent(PdfView);
+    fixture.detectChanges();
+    controller.expectOne({ method: 'GET', url: '/api/documents/d1' }).flush(doc());
+    fixture.detectChanges();
+    controller.expectOne({ method: 'GET', url: '/api/documents/d1/progress' }).flush(progress());
+
+    fixture.destroy();
+    expect(destroy).toHaveBeenCalledTimes(1);
+
+    // A load that completes after teardown must not render pages or redirect.
+    late.resolve({ numPages: 3, getPage });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getPage).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
   });
 });
