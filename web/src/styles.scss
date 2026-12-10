@@ -61,7 +61,7 @@ body {
   --color-control: #34343a;
   --color-on-accent: #1b1b1d;
   --color-warn: #f0a08a;
-  --column-width: 640px;
+  --column-width: 100%;
 }
 
 .library {
@@ -304,6 +304,7 @@ body {
 }
 
 .reader__column {
+  box-sizing: border-box;
   margin: 0 auto;
   max-width: var(--column-width);
   padding: 96px 40px 120px;

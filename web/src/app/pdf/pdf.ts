@@ -70,6 +70,8 @@ export class PdfView implements OnInit, OnDestroy {
   private readonly rendered = new Set<number>();
   private saveInFlight = false;
   private pendingPage: number | null = null;
+  private windowWidth = window.innerWidth;
+  private resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     // A column-width change resizes .pdf__page through --column-width, but a canvas is
@@ -83,6 +85,7 @@ export class PdfView implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     window.addEventListener('scroll', this.onScroll);
+    window.addEventListener('resize', this.onResize);
     this.http.get<Document>(`/api/documents/${this.id}`).subscribe({
       next: (doc) => {
         if (this.destroyed) {
@@ -109,11 +112,26 @@ export class PdfView implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     window.removeEventListener('scroll', this.onScroll);
+    window.removeEventListener('resize', this.onResize);
+    clearTimeout(this.resizeTimer);
     this.flushSave();
     void this.loadingTask?.destroy();
     this.loadingTask = null;
     this.pdf = null;
   }
+
+  // The page width is a share of the window's, so a wider window or a rotated iPad
+  // stretches the canvases too: redraw once the resize settles. A height-only resize,
+  // such as Safari's toolbar hiding, leaves the width alone and is skipped.
+  onResize = (): void => {
+    clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => {
+      if (window.innerWidth !== this.windowWidth) {
+        this.windowWidth = window.innerWidth;
+        this.redrawVisiblePages();
+      }
+    }, 150);
+  };
 
   onScroll = (): void => {
     if (!this.restored) {

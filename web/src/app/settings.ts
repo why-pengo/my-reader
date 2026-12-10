@@ -60,11 +60,13 @@ export const SETTING_SPECS: Record<SettingName, SettingSpec> = {
   },
   columnWidth: {
     label: 'Column width',
-    default: 640,
-    min: 480,
-    max: 740,
-    step: 10,
-    unit: 'px',
+    // A share of the page width, so the text fills it by default and narrows from there.
+    // A pixel value saved before this clamps to 100.
+    default: 100,
+    min: 40,
+    max: 100,
+    step: 5,
+    unit: '%',
     property: '--column-width',
   },
 };

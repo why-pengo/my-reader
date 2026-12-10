@@ -113,7 +113,11 @@ def test_the_reader_shows_a_56px_bottom_bar_with_chapter_n_of_m_a_progress_track
 def test_the_text_column_is_centred_with_max_width_equal_to_the_column_width_setting_and_padding_96px_top_40px_sides_120px_bottom():
     _assert_declares(".reader__column", margin="0 auto", max_width="var(--column-width)")
     _assert_declares(".reader__column", padding="96px 40px 120px")
-    _assert_declares(":root", **{"--column-width": "640px"})
+    _assert_declares(":root", **{"--column-width": "100%"})
+
+
+def test_the_column_width_includes_its_padding_so_every_slider_step_narrows_the_text():
+    _assert_declares(".reader__column", box_sizing="border-box")
 
 
 def test_h1_renders_at_1_45em_bold_and_h2_at_1_1em_bold_in_the_accent_colour():
