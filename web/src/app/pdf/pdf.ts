@@ -237,7 +237,7 @@ export class PdfView implements OnInit, OnDestroy {
         read_status: this.readStatus,
         view: 'pdf',
       })
-      .subscribe({ error: () => {} })
+      .subscribe({ error: () => undefined })
       .add(() => {
         this.saveInFlight = false;
         if (!this.destroyed) this.flushSave();
