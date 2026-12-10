@@ -6,6 +6,7 @@ import {
   OnInit,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
   viewChild,
@@ -15,6 +16,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 import { Document, Progress } from '../documents';
+import { SettingsStore } from '../settings';
 import { SettingsSheet } from '../settings-sheet/settings-sheet';
 
 // Pages kept drawn around the current one on each side; distant canvases are released.
@@ -33,6 +35,7 @@ export class PdfView implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
+  private readonly settings = inject(SettingsStore);
 
   readonly id = this.route.snapshot.paramMap.get('id') ?? '';
 
@@ -67,6 +70,16 @@ export class PdfView implements OnInit, OnDestroy {
   private readonly rendered = new Set<number>();
   private saveInFlight = false;
   private pendingPage: number | null = null;
+
+  constructor() {
+    // A column-width change resizes .pdf__page through --column-width, but a canvas is
+    // sized once when it renders, so the old bitmap would stretch; release and redraw
+    // the visible window at the new size instead.
+    effect(() => {
+      this.settings.columnWidth();
+      this.redrawVisiblePages();
+    });
+  }
 
   ngOnInit(): void {
     window.addEventListener('scroll', this.onScroll);
@@ -195,6 +208,20 @@ export class PdfView implements OnInit, OnDestroy {
     }
   }
 
+  private redrawVisiblePages(): void {
+    const pdf = this.pdf;
+    if (this.destroyed || pdf === null) {
+      return;
+    }
+    const page = this.currentPage();
+    for (const n of [page - NEARBY, page, page + NEARBY]) {
+      if (n >= 1 && n <= pdf.numPages) {
+        this.releasePage(n);
+      }
+    }
+    this.updateWindow(page);
+  }
+
   private async renderPage(pageNumber: number): Promise<void> {
     if (this.destroyed || this.pdf === null || this.rendered.has(pageNumber)) {
       return;
@@ -274,6 +301,11 @@ export class PdfView implements OnInit, OnDestroy {
       return;
     }
     this.barsHidden.update((hidden) => !hidden);
+  }
+
+  onSpace(event: Event): void {
+    event.preventDefault();
+    this.toggleBars();
   }
 
   openSheet(): void {

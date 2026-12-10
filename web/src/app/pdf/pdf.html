@@ -9,7 +9,7 @@
       <button #aaButton class="pdf__aa" type="button" (click)="openSheet()">Aa</button>
     </header>
   }
-  <main class="pdf__pages" tabindex="0" (click)="toggleBars()" (keydown.enter)="toggleBars()" (keydown.space)="toggleBars()">
+  <main class="pdf__pages" tabindex="0" (click)="toggleBars()" (keydown.enter)="toggleBars()" (keydown.space)="onSpace($event)">
     @for (page of pages(); track page) {
       <div class="pdf__page" [attr.data-page]="page" [style.aspect-ratio]="pageAspect()">
         <canvas class="pdf__canvas" width="0" height="0"></canvas>
