@@ -216,6 +216,11 @@ export class Reader implements OnInit, OnDestroy {
   }
 
   toggleBars(): void {
+    // The sheet keeps the bars shown (docs/design.md, Reader): a tap above the
+    // open sheet must not hide them.
+    if (this.sheetOpen()) {
+      return;
+    }
     this.barsHidden.update((hidden) => !hidden);
   }
 

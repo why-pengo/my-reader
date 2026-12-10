@@ -1,19 +1,20 @@
 <section class="settings-sheet" role="dialog" aria-label="Reading settings">
   @for (name of settingNames; track name) {
     <div class="settings-sheet__row" [attr.data-setting]="name">
-      <label class="settings-sheet__label">
+      <label class="settings-sheet__label" [attr.for]="'setting-' + name">
         {{ spec(name).label }}
-        <input
-          class="settings-sheet__slider"
-          type="range"
-          [attr.data-setting]="name"
-          [attr.min]="spec(name).min"
-          [attr.max]="spec(name).max"
-          [attr.step]="spec(name).step"
-          [value]="value(name)"
-          (input)="onSliderInput(name, $event)"
-        />
       </label>
+      <input
+        class="settings-sheet__slider"
+        type="range"
+        [id]="'setting-' + name"
+        [attr.data-setting]="name"
+        [attr.min]="spec(name).min"
+        [attr.max]="spec(name).max"
+        [attr.step]="spec(name).step"
+        [value]="value(name)"
+        (input)="onSliderInput(name, $event)"
+      />
       <span class="settings-sheet__value">{{ display(name) }}</span>
     </div>
   }

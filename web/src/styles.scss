@@ -389,14 +389,12 @@ body {
 
 .settings-sheet__row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 8rem 1fr 4rem;
   align-items: center;
-  gap: 4px 12px;
+  gap: 12px;
 }
 
 .settings-sheet__label {
-  display: grid;
-  gap: 4px;
   color: var(--color-muted);
   font-size: 14px;
 }
