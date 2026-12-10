@@ -14,7 +14,7 @@
     tabindex="0"
     (click)="toggleBars()"
     (keydown.enter)="toggleBars()"
-    (keydown.space)="toggleBars()"
+    (keydown.space)="onSpace($event)"
   >
     <div class="reader__column">
       @for (block of blocks(); track block.index) {

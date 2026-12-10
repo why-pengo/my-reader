@@ -572,6 +572,20 @@ describe('Reader', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
+  it('pressing Space on the page toggles the bars and cancels the browser page scroll', async () => {
+    const fixture = await openDoc({ markdown: MARKDOWN });
+    const page = fixture.nativeElement.querySelector('main.reader__page') as HTMLElement;
+
+    const space = new KeyboardEvent('keydown', { key: ' ', cancelable: true });
+    page.dispatchEvent(space);
+    fixture.detectChanges();
+
+    expect(space.defaultPrevented).toBe(true);
+    expect(fixture.nativeElement.querySelector('header.reader__top')).toBeNull();
+
+    TestBed.inject(HttpTestingController).verify();
+  });
+
   it('renders images from the images endpoint', async () => {
     const fixture = await openDoc({ markdown: 'Intro text.\n\n![figure](images/fig.png)\n' });
 
