@@ -650,7 +650,7 @@ describe('PdfView', () => {
     }
     render.mockClear();
 
-    TestBed.inject(SettingsStore).set('columnWidth', 480);
+    TestBed.inject(SettingsStore).set('columnWidth', 60);
     await settle(fixture);
 
     // The visible window is pages 1 and 2; both must re-render at the new width.
@@ -664,7 +664,7 @@ describe('PdfView', () => {
     expect(canvases[1].height).toBe(640);
     expect(canvases[2].width).toBe(0);
 
-    TestBed.inject(SettingsStore).set('columnWidth', 640);
+    TestBed.inject(SettingsStore).set('columnWidth', 100);
     controller.verify();
   });
 });

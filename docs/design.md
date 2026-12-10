@@ -35,7 +35,7 @@ Four dark palettes, **Charcoal** the default. Each is a set of CSS custom proper
 | Line height | 1.7 | 1.3 | 2.4 | 0.05 | — |
 | Letter spacing | 0.02 | 0 | 0.15 | 0.01 | em |
 | Word spacing | 0.1 | 0 | 0.5 | 0.02 | em |
-| Column width | 640 | 480 | 740 | 10 | px |
+| Column width | 100 | 40 | 100 | 5 | % of the page width |
 
 ## Reader
 
@@ -49,7 +49,7 @@ Four dark palettes, **Charcoal** the default. Each is a set of CSS custom proper
 - **Settings sheet** (`Aa`): a bottom sheet, 20px top corners, with the five settings as sliders
   (label, slider, value with unit) and one button per palette; the current palette has a 2px
   accent ring. A `Done` button closes it.
-- **Column**: centred, `max-width` = column width, padding 96px top, 40px sides, 120px bottom.
+- **Column**: centred, `max-width` = column width (a share of the page width, so 100% fills it), padding 96px top, 40px sides, 120px bottom.
 - **Figures**: on a white backing with an 8px radius, shown with
   `filter: invert(1) hue-rotate(180deg)`. Always, in v1: no toggle.
 - Every control is at least 44 × 44px.

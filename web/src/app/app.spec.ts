@@ -45,7 +45,7 @@ describe('App', () => {
         lineHeight: 2,
         letterSpacing: 0.08,
         wordSpacing: 0.3,
-        columnWidth: 700,
+        columnWidth: 70,
         palette: 'Warm',
       }),
     );
@@ -58,7 +58,7 @@ describe('App', () => {
     expect(style.getPropertyValue('--line-height')).toBe('2');
     expect(style.getPropertyValue('--letter-spacing')).toBe('0.08em');
     expect(style.getPropertyValue('--word-spacing')).toBe('0.3em');
-    expect(style.getPropertyValue('--column-width')).toBe('700px');
+    expect(style.getPropertyValue('--column-width')).toBe('70%');
     expect(style.getPropertyValue('--color-bg')).toBe('#24201b');
 
     const sheet = fixture.nativeElement.querySelector('section.settings-sheet');

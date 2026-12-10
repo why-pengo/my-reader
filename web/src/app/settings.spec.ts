@@ -60,13 +60,13 @@ describe('SettingsStore', () => {
     document.documentElement.removeAttribute('style');
   });
 
-  it('defaults to text size 22px, line height 1.7, letter spacing 0.02em, word spacing 0.1em, column width 640px and the Charcoal palette', () => {
+  it('defaults to text size 22px, line height 1.7, letter spacing 0.02em, word spacing 0.1em, column width 100% and the Charcoal palette', () => {
     const store = new SettingsStore();
     expect(store.textSize()).toBe(22);
     expect(store.lineHeight()).toBe(1.7);
     expect(store.letterSpacing()).toBe(0.02);
     expect(store.wordSpacing()).toBe(0.1);
-    expect(store.columnWidth()).toBe(640);
+    expect(store.columnWidth()).toBe(100);
     expect(store.palette()).toBe('Charcoal');
   });
 
@@ -80,8 +80,8 @@ describe('SettingsStore', () => {
     expect(css('--letter-spacing')).toBe('0.08em');
     store.set('wordSpacing', 0.3);
     expect(css('--word-spacing')).toBe('0.3em');
-    store.set('columnWidth', 700);
-    expect(css('--column-width')).toBe('700px');
+    store.set('columnWidth', 70);
+    expect(css('--column-width')).toBe('70%');
   });
 
   it('each setting is clamped to its range and snapped to its step', () => {
@@ -127,15 +127,15 @@ describe('SettingsStore', () => {
     expect(store.wordSpacing()).toBe(0.12);
     expect(css('--word-spacing')).toBe('0.12em');
 
-    store.set('columnWidth', 100);
-    expect(store.columnWidth()).toBe(480);
-    expect(css('--column-width')).toBe('480px');
+    store.set('columnWidth', 10);
+    expect(store.columnWidth()).toBe(40);
+    expect(css('--column-width')).toBe('40%');
     store.set('columnWidth', 999);
-    expect(store.columnWidth()).toBe(740);
-    expect(css('--column-width')).toBe('740px');
-    store.set('columnWidth', 645);
-    expect(store.columnWidth()).toBe(650);
-    expect(css('--column-width')).toBe('650px');
+    expect(store.columnWidth()).toBe(100);
+    expect(css('--column-width')).toBe('100%');
+    store.set('columnWidth', 63);
+    expect(store.columnWidth()).toBe(65);
+    expect(css('--column-width')).toBe('65%');
   });
 
   it('the four palettes Charcoal, Black, Slate and Warm set the colour tokens in docs/design.md', () => {
@@ -171,13 +171,20 @@ describe('SettingsStore', () => {
     expect(css('--color-bg')).toBe('#24201b');
   });
 
+  it('a column width saved in pixels before the percent change loads as the full page width', () => {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ columnWidth: 640 }));
+    const store = new SettingsStore();
+    expect(store.columnWidth()).toBe(100);
+    expect(css('--column-width')).toBe('100%');
+  });
+
   it('a missing or corrupt localStorage entry falls back to the defaults', () => {
     const missing = new SettingsStore();
     expect(missing.textSize()).toBe(22);
     expect(missing.lineHeight()).toBe(1.7);
     expect(missing.letterSpacing()).toBe(0.02);
     expect(missing.wordSpacing()).toBe(0.1);
-    expect(missing.columnWidth()).toBe(640);
+    expect(missing.columnWidth()).toBe(100);
     expect(missing.palette()).toBe('Charcoal');
 
     localStorage.setItem(SETTINGS_STORAGE_KEY, '{not json');
@@ -187,7 +194,7 @@ describe('SettingsStore', () => {
     expect(corrupt.lineHeight()).toBe(1.7);
     expect(corrupt.letterSpacing()).toBe(0.02);
     expect(corrupt.wordSpacing()).toBe(0.1);
-    expect(corrupt.columnWidth()).toBe(640);
+    expect(corrupt.columnWidth()).toBe(100);
     expect(corrupt.palette()).toBe('Charcoal');
     expect(css('--text-size')).toBe('22px');
   });

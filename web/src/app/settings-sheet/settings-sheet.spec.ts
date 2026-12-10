@@ -32,7 +32,7 @@ describe('SettingsSheet', () => {
     expect(labels).toEqual(['Text size', 'Line height', 'Letter spacing', 'Word spacing', 'Column width']);
 
     const values = Array.from(rows).map((r) => r.querySelector('span.settings-sheet__value')?.textContent?.trim());
-    expect(values).toEqual(['22px', '1.7', '0.02em', '0.1em', '640px']);
+    expect(values).toEqual(['22px', '1.7', '0.02em', '0.1em', '100%']);
 
     const paletteBtns = el.querySelectorAll('button.settings-sheet__palette');
     expect(paletteBtns).toHaveLength(4);
@@ -54,7 +54,7 @@ describe('SettingsSheet', () => {
       { setting: 'lineHeight', min: '1.3', max: '2.4', step: '0.05' },
       { setting: 'letterSpacing', min: '0', max: '0.15', step: '0.01' },
       { setting: 'wordSpacing', min: '0', max: '0.5', step: '0.02' },
-      { setting: 'columnWidth', min: '480', max: '740', step: '10' },
+      { setting: 'columnWidth', min: '40', max: '100', step: '5' },
     ];
 
     sliders.forEach((slider: Element) => {
