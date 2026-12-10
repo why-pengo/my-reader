@@ -581,4 +581,19 @@ describe('Reader', () => {
 
     TestBed.inject(HttpTestingController).verify();
   });
+
+  it(
+    "a PDF document's reader shows a PDF view link, and a markdown document has none",
+    async () => {
+      const pdfFixture = await openDoc({ doc: { kind: 'pdf' } });
+      const link = pdfFixture.nativeElement.querySelector('a.reader__pdf') as HTMLAnchorElement;
+      expect(link).not.toBeNull();
+      expect(link.getAttribute('href')).toBe('/read/d1/pdf');
+
+      const markdownFixture = await openDoc({ doc: { kind: 'markdown' } });
+      expect(markdownFixture.nativeElement.querySelector('a.reader__pdf')).toBeNull();
+
+      TestBed.inject(HttpTestingController).verify();
+    },
+  );
 });
