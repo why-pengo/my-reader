@@ -16,7 +16,7 @@
       </div>
     }
   </main>
-  @if (!barsHidden()) {
+  @if (!barsHidden() && pages().length > 0) {
     <footer class="pdf__bottom">
       <span class="pdf__page-label">Page {{ currentPage() }} of {{ pages().length }}</span>
       <div class="pdf__track">
