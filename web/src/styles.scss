@@ -249,7 +249,8 @@ body {
   font-family: OpenDyslexic, system-ui, sans-serif;
 }
 
-.reader__top {
+.reader__top,
+.pdf__top {
   position: sticky;
   top: 0;
   z-index: 10;
@@ -258,6 +259,7 @@ body {
   gap: 16px;
   height: 64px;
   padding: 0 16px;
+  font-family: system-ui, sans-serif;
   font-size: 14px;
   line-height: normal;
   letter-spacing: normal;
@@ -268,7 +270,10 @@ body {
 
 .reader__back,
 .reader__pdf,
-.reader__aa {
+.reader__aa,
+.pdf__back,
+.pdf__text,
+.pdf__aa {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -284,7 +289,8 @@ body {
   cursor: pointer;
 }
 
-.reader__title {
+.reader__title,
+.pdf__title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -312,7 +318,8 @@ body {
   scroll-margin-top: 64px;
 }
 
-.reader__bottom {
+.reader__bottom,
+.pdf__bottom {
   position: fixed;
   right: 0;
   bottom: 0;
@@ -323,6 +330,7 @@ body {
   gap: 16px;
   height: 56px;
   padding: 0 16px;
+  font-family: system-ui, sans-serif;
   font-size: 14px;
   line-height: normal;
   letter-spacing: normal;
@@ -331,13 +339,15 @@ body {
   border-top: 1px solid var(--color-line);
 }
 
-.reader__chapter {
+.reader__chapter,
+.pdf__page-label {
   color: var(--color-muted);
   font-size: 14px;
   white-space: nowrap;
 }
 
-.reader__track {
+.reader__track,
+.pdf__track {
   flex: 1;
   height: 4px;
   background: var(--color-line);
@@ -345,12 +355,14 @@ body {
   overflow: hidden;
 }
 
-.reader__fill {
+.reader__fill,
+.pdf__fill {
   height: 100%;
   background: var(--color-accent);
 }
 
-.reader__percent {
+.reader__percent,
+.pdf__percent {
   color: var(--color-muted);
   font-size: 14px;
   white-space: nowrap;
@@ -457,6 +469,12 @@ body {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+.pdf {
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-fg);
 }
 
 .pdf__pages {
