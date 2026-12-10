@@ -1,6 +1,7 @@
 .git
 .venv
-web
 data
 **/__pycache__
 **/node_modules
+web/dist
+web/.angular
