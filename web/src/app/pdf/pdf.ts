@@ -6,14 +6,18 @@ import {
   OnInit,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 import { Document, Progress } from '../documents';
+import { SettingsStore } from '../settings';
+import { SettingsSheet } from '../settings-sheet/settings-sheet';
 
 // Pages kept drawn around the current one on each side; distant canvases are released.
 const NEARBY = 1;
@@ -22,6 +26,7 @@ const NEARBY = 1;
 @Component({
   selector: 'app-pdf',
   standalone: true,
+  imports: [RouterLink, SettingsSheet],
   templateUrl: './pdf.html',
 })
 export class PdfView implements OnInit, OnDestroy {
@@ -30,8 +35,22 @@ export class PdfView implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
+  private readonly settings = inject(SettingsStore);
 
   readonly id = this.route.snapshot.paramMap.get('id') ?? '';
+
+  readonly aaButton = viewChild<ElementRef<HTMLButtonElement>>('aaButton');
+  readonly barsHidden = signal(false);
+  readonly sheetOpen = signal(false);
+  readonly title = computed(() => this.doc()?.title ?? '');
+  readonly conversionFailed = computed(() => this.doc()?.status === 'failed');
+  readonly percent = computed(() => {
+    const total = this.pages().length;
+    if (total <= 1) {
+      return 100;
+    }
+    return Math.round((100 * (this.currentPage() - 1)) / (total - 1));
+  });
 
   readonly doc = signal<Document | null>(null);
   readonly pages = signal<number[]>([]);
@@ -51,6 +70,16 @@ export class PdfView implements OnInit, OnDestroy {
   private readonly rendered = new Set<number>();
   private saveInFlight = false;
   private pendingPage: number | null = null;
+
+  constructor() {
+    // A column-width change resizes .pdf__page through --column-width, but a canvas is
+    // sized once when it renders, so the old bitmap would stretch; release and redraw
+    // the visible window at the new size instead.
+    effect(() => {
+      this.settings.columnWidth();
+      this.redrawVisiblePages();
+    });
+  }
 
   ngOnInit(): void {
     window.addEventListener('scroll', this.onScroll);
@@ -100,7 +129,8 @@ export class PdfView implements OnInit, OnDestroy {
     const atEnd =
       scrollHeight > window.innerHeight &&
       window.scrollY + window.innerHeight >= scrollHeight - 2;
-    const first = pages.find((page) => page.getBoundingClientRect().bottom > 64);
+    const cutoff = this.barsHidden() ? 0 : 64;
+    const first = pages.find((page) => page.getBoundingClientRect().bottom > cutoff);
     const current = this.currentPage();
     const last = pages[pages.length - 1];
     const page = atEnd
@@ -178,6 +208,20 @@ export class PdfView implements OnInit, OnDestroy {
     }
   }
 
+  private redrawVisiblePages(): void {
+    const pdf = this.pdf;
+    if (this.destroyed || pdf === null) {
+      return;
+    }
+    const page = this.currentPage();
+    for (const n of [page - NEARBY, page, page + NEARBY]) {
+      if (n >= 1 && n <= pdf.numPages) {
+        this.releasePage(n);
+      }
+    }
+    this.updateWindow(page);
+  }
+
   private async renderPage(pageNumber: number): Promise<void> {
     if (this.destroyed || this.pdf === null || this.rendered.has(pageNumber)) {
       return;
@@ -250,5 +294,26 @@ export class PdfView implements OnInit, OnDestroy {
         this.saveInFlight = false;
         this.flushSave();
       });
+  }
+
+  toggleBars(): void {
+    if (this.sheetOpen()) {
+      return;
+    }
+    this.barsHidden.update((hidden) => !hidden);
+  }
+
+  onSpace(event: Event): void {
+    event.preventDefault();
+    this.toggleBars();
+  }
+
+  openSheet(): void {
+    this.sheetOpen.set(true);
+  }
+
+  closeSheet(): void {
+    this.sheetOpen.set(false);
+    afterNextRender(() => this.aaButton()?.nativeElement.focus(), { injector: this.injector });
   }
 }

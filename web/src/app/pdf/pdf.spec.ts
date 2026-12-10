@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { vi } from 'vitest';
 
 import { PdfView } from './pdf';
+import { SettingsStore } from '../settings';
 
 // The component draws through pdfjs-dist. A vi.mock factory cannot close over a plain
 // const declared below it (it fails with "getDocument is not a function"), so the mocks
@@ -545,6 +546,125 @@ describe('PdfView', () => {
       updated_at: '2026-12-09T00:00:00Z',
     });
 
+    controller.verify();
+  });
+
+  it(
+    "the PDF view shows the reader's top bar with a Text link back to the reader in place of the PDF link, hidden when the conversion failed",
+    async () => {
+      const fixture = await openPdfView({ doc: { title: 'Deep Work' } });
+      const top = fixture.nativeElement.querySelector('header.pdf__top');
+      expect(top).not.toBeNull();
+      const back = top.querySelector('a.pdf__back') as HTMLAnchorElement;
+      expect(back.getAttribute('href')).toBe('/');
+      expect(top.querySelector('span.pdf__title')?.textContent?.trim()).toBe('Deep Work');
+      const text = top.querySelector('a.pdf__text') as HTMLAnchorElement;
+      expect(text).not.toBeNull();
+      expect(text.getAttribute('href')).toBe('/read/d1');
+      expect(top.querySelector('a.pdf__pdf')).toBeNull();
+      expect(top.querySelector('button.pdf__aa')?.textContent?.trim()).toBe('Aa');
+
+      const failed = await openPdfView({ doc: { status: 'failed', error: 'bad source' } });
+      expect(failed.nativeElement.querySelector('header.pdf__top')).not.toBeNull();
+      expect(failed.nativeElement.querySelector('a.pdf__text')).toBeNull();
+      expect(failed.nativeElement.querySelector('a.pdf__back')).not.toBeNull();
+
+      TestBed.inject(HttpTestingController).verify();
+    },
+  );
+
+  it(
+    "the PDF view's bottom bar shows Page N of M, a progress track and the percentage",
+    async () => {
+      const fixture = await openPdfView({ progress: { pdf_page: 3 } });
+      const bottom = fixture.nativeElement.querySelector('footer.pdf__bottom');
+      expect(bottom).not.toBeNull();
+      expect(bottom.querySelector('span.pdf__page-label')?.textContent?.trim()).toBe('Page 3 of 3');
+      expect(bottom.querySelector('div.pdf__track')).not.toBeNull();
+      const fill = bottom.querySelector('div.pdf__fill') as HTMLElement;
+      expect(fill.style.width).toBe('100%');
+      expect(bottom.querySelector('span.pdf__percent')?.textContent?.trim()).toBe('100%');
+
+      const first = await openPdfView({ progress: { pdf_page: 1 } });
+      expect(first.nativeElement.querySelector('span.pdf__page-label')?.textContent?.trim()).toBe(
+        'Page 1 of 3',
+      );
+      expect(
+        (first.nativeElement.querySelector('div.pdf__fill') as HTMLElement).style.width,
+      ).toBe('0%');
+      expect(first.nativeElement.querySelector('span.pdf__percent')?.textContent?.trim()).toBe(
+        '0%',
+      );
+
+      TestBed.inject(HttpTestingController).verify();
+    },
+  );
+
+  it('tapping the page hides both bars and tapping again shows them', async () => {
+    const fixture = await openPdfView({});
+    const page = fixture.nativeElement.querySelector('main.pdf__pages') as HTMLElement;
+    expect(fixture.nativeElement.querySelector('header.pdf__top')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('footer.pdf__bottom')).not.toBeNull();
+
+    page.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('header.pdf__top')).toBeNull();
+    expect(fixture.nativeElement.querySelector('footer.pdf__bottom')).toBeNull();
+
+    page.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('header.pdf__top')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('footer.pdf__bottom')).not.toBeNull();
+
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('pressing Space on the pages hides the bars and cancels the browser page scroll', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+
+    const pages = fixture.nativeElement.querySelector('main.pdf__pages') as HTMLElement;
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    pages.dispatchEvent(event);
+    fixture.detectChanges();
+
+    // The Space keydown toggles the bars but must also preventDefault, or the browser
+    // performs its own page-down scroll on top of the toggle.
+    expect(event.defaultPrevented).toBe(true);
+    expect(fixture.nativeElement.querySelector('header.pdf__top')).toBeNull();
+    expect(fixture.nativeElement.querySelector('footer.pdf__bottom')).toBeNull();
+
+    controller.verify();
+  });
+
+  it('changing the column width redraws the visible PDF canvases at the new size', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+
+    const pages = els(fixture.nativeElement.querySelectorAll('.pdf__page')) as HTMLElement[];
+    expect(pages).toHaveLength(3);
+    // jsdom has no layout: define the width the browser would report from --column-width.
+    for (const page of pages) {
+      Object.defineProperty(page, 'clientWidth', { value: 480, configurable: true });
+    }
+    render.mockClear();
+
+    TestBed.inject(SettingsStore).set('columnWidth', 480);
+    await settle(fixture);
+
+    // The visible window is pages 1 and 2; both must re-render at the new width.
+    expect(render).toHaveBeenCalledTimes(2);
+    const canvases = els(
+      fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+    );
+    expect(canvases[0].width).toBe(480);
+    expect(canvases[0].height).toBe(640);
+    expect(canvases[1].width).toBe(480);
+    expect(canvases[1].height).toBe(640);
+    expect(canvases[2].width).toBe(0);
+
+    TestBed.inject(SettingsStore).set('columnWidth', 640);
     controller.verify();
   });
 });
