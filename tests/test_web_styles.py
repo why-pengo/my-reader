@@ -239,3 +239,13 @@ def test_the_settings_sheet_template_carries_the_sheet_classes():
         "settings-sheet__done",
     ):
         assert cls in template
+
+
+def test_the_bars_in_the_reader_and_the_pdf_view_use_system_ui_not_opendyslexic():
+    PDF_TEMPLATE = (WEB / "app" / "pdf" / "pdf.html").read_text()
+    for selector in (".reader__top", ".reader__bottom", ".pdf__top", ".pdf__bottom"):
+        declarations = _declarations(selector)
+        font = declarations["font-family"]
+        assert "system-ui" in font
+        assert "OpenDyslexic" not in font
+    assert "pdf__top" in PDF_TEMPLATE and "pdf__bottom" in PDF_TEMPLATE

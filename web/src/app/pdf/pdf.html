@@ -1,9 +1,31 @@
 <article class="pdf" [attr.data-current-page]="currentPage()">
-  <main class="pdf__pages">
+  @if (!barsHidden()) {
+    <header class="pdf__top">
+      <a class="pdf__back" routerLink="/" aria-label="Back to the library">Library</a>
+      <span class="pdf__title">{{ title() }}</span>
+      @if (!conversionFailed()) {
+        <a class="pdf__text" [routerLink]="['/read', id]">Text</a>
+      }
+      <button #aaButton class="pdf__aa" type="button" (click)="openSheet()">Aa</button>
+    </header>
+  }
+  <main class="pdf__pages" tabindex="0" (click)="toggleBars()" (keydown.enter)="toggleBars()" (keydown.space)="onSpace($event)">
     @for (page of pages(); track page) {
       <div class="pdf__page" [attr.data-page]="page" [style.aspect-ratio]="pageAspect()">
         <canvas class="pdf__canvas" width="0" height="0"></canvas>
       </div>
     }
   </main>
+  @if (!barsHidden() && pages().length > 0) {
+    <footer class="pdf__bottom">
+      <span class="pdf__page-label">Page {{ currentPage() }} of {{ pages().length }}</span>
+      <div class="pdf__track">
+        <div class="pdf__fill" [style.width.%]="percent()"></div>
+      </div>
+      <span class="pdf__percent">{{ percent() }}%</span>
+    </footer>
+  }
+  @if (sheetOpen()) {
+    <app-settings-sheet (done)="closeSheet()" />
+  }
 </article>
