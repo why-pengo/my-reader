@@ -667,4 +667,45 @@ describe('PdfView', () => {
     TestBed.inject(SettingsStore).set('columnWidth', 100);
     controller.verify();
   });
+
+  it('a window width change redraws the visible PDF canvases at the new size', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+
+    const pages = els(fixture.nativeElement.querySelectorAll('.pdf__page')) as HTMLElement[];
+    for (const page of pages) {
+      Object.defineProperty(page, 'clientWidth', { value: 480, configurable: true });
+    }
+    render.mockClear();
+
+    const width = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: width + 200, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle(fixture);
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+
+    expect(render).toHaveBeenCalledTimes(2);
+    const canvases = els(
+      fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+    );
+    expect(canvases[0].width).toBe(480);
+    expect(canvases[1].width).toBe(480);
+    controller.verify();
+  });
+
+  it('a resize that keeps the window width, such as a toolbar hiding, does not redraw', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+    render.mockClear();
+
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle(fixture);
+
+    expect(render).not.toHaveBeenCalled();
+    controller.verify();
+  });
 });

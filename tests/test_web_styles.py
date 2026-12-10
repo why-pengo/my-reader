@@ -116,6 +116,10 @@ def test_the_text_column_is_centred_with_max_width_equal_to_the_column_width_set
     _assert_declares(":root", **{"--column-width": "100%"})
 
 
+def test_the_column_width_includes_its_padding_so_every_slider_step_narrows_the_text():
+    _assert_declares(".reader__column", box_sizing="border-box")
+
+
 def test_h1_renders_at_1_45em_bold_and_h2_at_1_1em_bold_in_the_accent_colour():
     _assert_declares(".reader__column h1", font_size="1.45em", font_weight="700")
     _assert_declares(

@@ -304,6 +304,7 @@ body {
 }
 
 .reader__column {
+  box-sizing: border-box;
   margin: 0 auto;
   max-width: var(--column-width);
   padding: 96px 40px 120px;
