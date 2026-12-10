@@ -120,7 +120,7 @@ def test_an_upload_is_hashed_and_stored_in_bounded_chunks(client, data_dir, monk
     second = upload(client, "again.pdf", data, content_type="application/pdf")
     assert second.status_code == 409
     assert second.json()["id"] == first.json()["id"]
-    assert not any((data_dir / "incoming").iterdir())
+    assert not any((data_dir / "docs" / ".incoming").iterdir())
 
 
 def test_a_failed_file_removal_keeps_the_document_so_deleting_can_be_retried(
@@ -148,3 +148,21 @@ def test_deleting_a_document_whose_directory_is_already_gone_returns_204(client,
     shutil.rmtree(data_dir / "docs" / doc_id)
     assert client.delete(f"/api/documents/{doc_id}").status_code == 204
     assert client.get(f"/api/documents/{doc_id}").status_code == 404
+
+
+def test_uploads_are_staged_inside_the_docs_mount_so_the_final_move_stays_on_one_filesystem(
+    data_dir,
+):
+    from io import BytesIO
+
+    from starlette.datastructures import UploadFile
+
+    from my_reader.documents import _stage
+
+    staged, _ = _stage(UploadFile(filename="book.pdf", file=BytesIO(PDF_BYTES)))
+    try:
+        staging_dir = data_dir / "docs" / ".incoming"
+        assert staged.parent == staging_dir
+        assert staging_dir.is_dir()
+    finally:
+        staged.unlink(missing_ok=True)
