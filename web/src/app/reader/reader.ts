@@ -13,6 +13,7 @@ import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Document, Progress } from '../documents';
 import { RenderedBlock, renderDocument } from '../blocks';
+import { SettingsSheet } from '../settings-sheet/settings-sheet';
 
 const SCROLL_SAVE_INTERVAL_MS = 3000;
 
@@ -22,7 +23,7 @@ type SaveStatus = 'reading' | 'finished';
 @Component({
   selector: 'app-reader',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, SettingsSheet],
   templateUrl: './reader.html',
 })
 export class Reader implements OnInit, OnDestroy {
@@ -39,6 +40,7 @@ export class Reader implements OnInit, OnDestroy {
   readonly chapterStarts = signal<number[]>([]);
   readonly currentIndex = signal(0);
   readonly barsHidden = signal(false);
+  readonly sheetOpen = signal(false);
 
   readonly title = computed(() => this.document()?.title ?? '');
   readonly kind = computed(() => this.document()?.kind ?? '');
@@ -215,5 +217,13 @@ export class Reader implements OnInit, OnDestroy {
 
   toggleBars(): void {
     this.barsHidden.update((hidden) => !hidden);
+  }
+
+  openSheet(): void {
+    this.sheetOpen.set(true);
+  }
+
+  closeSheet(): void {
+    this.sheetOpen.set(false);
   }
 }

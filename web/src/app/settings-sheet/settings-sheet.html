@@ -1,0 +1,38 @@
+<section class="settings-sheet" role="dialog" aria-label="Reading settings">
+  @for (name of settingNames; track name) {
+    <div class="settings-sheet__row" [attr.data-setting]="name">
+      <label class="settings-sheet__label">
+        {{ spec(name).label }}
+        <input
+          class="settings-sheet__slider"
+          type="range"
+          [attr.data-setting]="name"
+          [attr.min]="spec(name).min"
+          [attr.max]="spec(name).max"
+          [attr.step]="spec(name).step"
+          [value]="value(name)"
+          (input)="onSliderInput(name, $event)"
+        />
+      </label>
+      <span class="settings-sheet__value">{{ display(name) }}</span>
+    </div>
+  }
+
+  <div class="settings-sheet__palettes">
+    @for (name of paletteNames; track name) {
+      <button
+        type="button"
+        class="settings-sheet__palette"
+        [class.settings-sheet__palette--selected]="isPalette(name)"
+        [attr.aria-pressed]="isPalette(name)"
+        (click)="onPaletteClick(name)"
+      >
+        {{ name }}
+      </button>
+    }
+  </div>
+
+  <button type="button" class="settings-sheet__done" (click)="done.emit()">
+    Done
+  </button>
+</section>

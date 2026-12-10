@@ -247,8 +247,10 @@ body {
   background: var(--color-bg);
   color: var(--color-fg);
   font-family: OpenDyslexic, system-ui, sans-serif;
-  font-size: 22px;
-  line-height: 1.7;
+  font-size: var(--text-size);
+  line-height: var(--line-height);
+  letter-spacing: var(--letter-spacing);
+  word-spacing: var(--word-spacing);
 }
 
 .reader__top {
@@ -363,6 +365,89 @@ body {
   background: #fff;
   border-radius: 8px;
   filter: invert(1) hue-rotate(180deg);
+}
+
+// Reader settings sheet (docs/design.md): a bottom sheet over the reader; it stays
+// put while the text scrolls and every control is at least 44px square.
+.settings-sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 85vh;
+  padding: 20px 16px 24px;
+  overflow-y: auto;
+  background: var(--color-bar);
+  border-radius: 20px 20px 0 0;
+  font-family: system-ui, sans-serif;
+  color: var(--color-fg);
+}
+
+.settings-sheet__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.settings-sheet__label {
+  display: grid;
+  gap: 4px;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.settings-sheet__slider {
+  width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  accent-color: var(--color-accent);
+}
+
+.settings-sheet__value {
+  min-width: 56px;
+  color: var(--color-fg);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.settings-sheet__palettes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-sheet__palette {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  color: var(--color-fg);
+  background: var(--color-control);
+  border: 1px solid var(--color-line);
+  border-radius: 22px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-sheet__palette--selected {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+
+.settings-sheet__done {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 24px;
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border: none;
+  border-radius: 22px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .pdf__pages {

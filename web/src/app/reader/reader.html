@@ -6,7 +6,7 @@
       @if (kind() === 'pdf') {
         <a class="reader__pdf" [routerLink]="['/read', id, 'pdf']">PDF</a>
       }
-      <button class="reader__aa" type="button">Aa</button>
+      <button class="reader__aa" type="button" (click)="openSheet()">Aa</button>
     </header>
   }
   <main
@@ -30,5 +30,9 @@
       </div>
       <span class="reader__percent">{{ percent() }}%</span>
     </footer>
+  }
+
+  @if (sheetOpen()) {
+    <app-settings-sheet (done)="closeSheet()" />
   }
 </article>

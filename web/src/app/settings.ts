@@ -11,7 +11,8 @@ export type SettingName =
 
 export const SETTINGS_STORAGE_KEY = 'my-reader.settings';
 
-interface SettingSpec {
+export interface SettingSpec {
+  label: string;
   default: number;
   min: number;
   max: number;
@@ -20,10 +21,27 @@ interface SettingSpec {
   property: string;
 }
 
-const SETTING_SPECS: Record<SettingName, SettingSpec> = {
-  textSize: { default: 22, min: 16, max: 34, step: 1, unit: 'px', property: '--text-size' },
-  lineHeight: { default: 1.7, min: 1.3, max: 2.4, step: 0.05, unit: '', property: '--line-height' },
+export const SETTING_SPECS: Record<SettingName, SettingSpec> = {
+  textSize: {
+    label: 'Text size',
+    default: 22,
+    min: 16,
+    max: 34,
+    step: 1,
+    unit: 'px',
+    property: '--text-size',
+  },
+  lineHeight: {
+    label: 'Line height',
+    default: 1.7,
+    min: 1.3,
+    max: 2.4,
+    step: 0.05,
+    unit: '',
+    property: '--line-height',
+  },
   letterSpacing: {
+    label: 'Letter spacing',
     default: 0.02,
     min: 0,
     max: 0.15,
@@ -31,11 +49,29 @@ const SETTING_SPECS: Record<SettingName, SettingSpec> = {
     unit: 'em',
     property: '--letter-spacing',
   },
-  wordSpacing: { default: 0.1, min: 0, max: 0.5, step: 0.02, unit: 'em', property: '--word-spacing' },
-  columnWidth: { default: 640, min: 480, max: 740, step: 10, unit: 'px', property: '--column-width' },
+  wordSpacing: {
+    label: 'Word spacing',
+    default: 0.1,
+    min: 0,
+    max: 0.5,
+    step: 0.02,
+    unit: 'em',
+    property: '--word-spacing',
+  },
+  columnWidth: {
+    label: 'Column width',
+    default: 640,
+    min: 480,
+    max: 740,
+    step: 10,
+    unit: 'px',
+    property: '--column-width',
+  },
 };
 
-const SETTING_NAMES = Object.keys(SETTING_SPECS) as SettingName[];
+export const SETTING_NAMES: readonly SettingName[] = Object.keys(
+  SETTING_SPECS,
+) as SettingName[];
 
 interface PaletteTokens {
   bg: string;
@@ -87,7 +123,7 @@ const PALETTES: Record<PaletteName, PaletteTokens> = {
   },
 };
 
-const PALETTE_NAMES: readonly PaletteName[] = ['Charcoal', 'Black', 'Slate', 'Warm'];
+export const PALETTE_NAMES: readonly PaletteName[] = ['Charcoal', 'Black', 'Slate', 'Warm'];
 
 const PALETTE_ENTRIES: readonly (readonly [keyof PaletteTokens, string])[] = [
   ['bg', '--color-bg'],
