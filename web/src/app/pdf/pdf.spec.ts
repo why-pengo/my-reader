@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { vi } from 'vitest';
 
 import { PdfView } from './pdf';
+import { SettingsStore } from '../settings';
 
 // The component draws through pdfjs-dist. A vi.mock factory cannot close over a plain
 // const declared below it (it fails with "getDocument is not a function"), so the mocks
@@ -616,5 +617,54 @@ describe('PdfView', () => {
     expect(fixture.nativeElement.querySelector('footer.pdf__bottom')).not.toBeNull();
 
     TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('pressing Space on the pages hides the bars and cancels the browser page scroll', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+
+    const pages = fixture.nativeElement.querySelector('main.pdf__pages') as HTMLElement;
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    pages.dispatchEvent(event);
+    fixture.detectChanges();
+
+    // The Space keydown toggles the bars but must also preventDefault, or the browser
+    // performs its own page-down scroll on top of the toggle.
+    expect(event.defaultPrevented).toBe(true);
+    expect(fixture.nativeElement.querySelector('header.pdf__top')).toBeNull();
+    expect(fixture.nativeElement.querySelector('footer.pdf__bottom')).toBeNull();
+
+    controller.verify();
+  });
+
+  it('changing the column width redraws the visible PDF canvases at the new size', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+
+    const pages = els(fixture.nativeElement.querySelectorAll('.pdf__page')) as HTMLElement[];
+    expect(pages).toHaveLength(3);
+    // jsdom has no layout: define the width the browser would report from --column-width.
+    for (const page of pages) {
+      Object.defineProperty(page, 'clientWidth', { value: 480, configurable: true });
+    }
+    render.mockClear();
+
+    TestBed.inject(SettingsStore).set('columnWidth', 480);
+    await settle(fixture);
+
+    // The visible window is pages 1 and 2; both must re-render at the new width.
+    expect(render).toHaveBeenCalledTimes(2);
+    const canvases = els(
+      fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+    );
+    expect(canvases[0].width).toBe(480);
+    expect(canvases[0].height).toBe(640);
+    expect(canvases[1].width).toBe(480);
+    expect(canvases[1].height).toBe(640);
+    expect(canvases[2].width).toBe(0);
+
+    TestBed.inject(SettingsStore).set('columnWidth', 640);
+    controller.verify();
   });
 });
