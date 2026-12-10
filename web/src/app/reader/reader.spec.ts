@@ -462,6 +462,28 @@ describe('Reader', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
+  it('opening the sheet moves focus to the first slider and Done returns it to the Aa button', async () => {
+    const fixture = await openDoc({});
+    const aaBtn = fixture.nativeElement.querySelector('button.reader__aa') as HTMLButtonElement;
+    aaBtn.focus();
+    aaBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('input[data-setting="textSize"]'),
+    );
+
+    const doneBtn = fixture.nativeElement.querySelector('button.settings-sheet__done') as HTMLButtonElement;
+    doneBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.activeElement).toBe(aaBtn);
+
+    TestBed.inject(HttpTestingController).verify();
+  });
+
   it('moving a slider in the sheet changes the reader text at once without closing the sheet', async () => {
     const fixture = await openDoc({});
     const aaBtn = fixture.nativeElement.querySelector('button.reader__aa') as HTMLButtonElement;

@@ -193,16 +193,39 @@ def test_the_selected_palette_button_has_a_2px_accent_ring():
 
 
 def test_the_reader_text_uses_the_text_size_line_height_letter_and_word_spacing_settings():
+    # The four reading variables live on .reader__column, not .reader, so the bars and the
+    # settings sheet never inherit the reader text's typography.
     _assert_declares(
-        ".reader",
+        ".reader__column",
         font_size="var(--text-size)",
         line_height="var(--line-height)",
         letter_spacing="var(--letter-spacing)",
         word_spacing="var(--word-spacing)",
     )
-    reader = _declarations(".reader")
-    assert "px" not in reader["font-size"]
-    assert re.fullmatch(r"[0-9.]+", reader["line-height"]) is None
+    column = _declarations(".reader__column")
+    assert "px" not in column["font-size"]
+    assert re.fullmatch(r"[0-9.]+", column["line-height"]) is None
+
+
+def test_the_reader_bars_and_settings_sheet_use_fixed_ui_typography():
+    # The bars and the sheet are UI chrome, not reading text: they get a literal font size
+    # and normal spacing instead of the reader text variables, so a 34px / 2.4 setting
+    # cannot overflow the 64px top bar or restyle the sheet's controls.
+    for selector in (".reader__top", ".reader__bottom", ".settings-sheet"):
+        _assert_declares(
+            selector,
+            line_height="normal",
+            letter_spacing="normal",
+            word_spacing="normal",
+        )
+        declarations = _declarations(selector)
+        font_size = declarations["font-size"]
+        assert (
+            "px" in font_size and "var(" not in font_size
+        ), f"{selector} font-size is {font_size!r}, want a literal px value"
+        for variable in ("--text-size", "--line-height", "--letter-spacing", "--word-spacing"):
+            for prop, value in declarations.items():
+                assert variable not in value, f"{selector} {prop} mentions {variable}: {value!r}"
 
 
 def test_the_settings_sheet_template_carries_the_sheet_classes():
