@@ -484,8 +484,8 @@ describe('PdfView', () => {
       );
       expect(canvases[0].width).toBe(1280);
       expect(canvases[0].height).toBe(1706);
-      expect(canvases[1].width).toBe(0);
-      expect(canvases[1].height).toBe(0);
+      expect(canvases[1].width).toBe(1280);
+      expect(canvases[1].height).toBe(1706);
       expect(canvases[2].width).toBe(0);
       expect(canvases[2].height).toBe(0);
       expect(render).toHaveBeenCalledTimes(2);
