@@ -36,8 +36,12 @@ CHUNK_SIZE = 1024 * 1024
 
 
 def _stage(file: UploadFile) -> tuple[Path, str]:
-    """Stream an upload to a temporary file under DATA_DIR/incoming; return it and its sha256."""
-    incoming = data_dir() / "incoming"
+    """Stream an upload to DATA_DIR/docs/.incoming; return it and its sha256.
+
+    Staging shares the docs mount with the destination, so the final rename never
+    crosses a filesystem in prod (DATA_DIR is a named volume, DATA_DIR/docs a bind mount).
+    """
+    incoming = data_dir() / "docs" / ".incoming"
     incoming.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha256()
     fd, name = tempfile.mkstemp(dir=incoming, suffix=".part")
