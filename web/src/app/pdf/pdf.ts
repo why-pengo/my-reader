@@ -5,14 +5,18 @@ import {
   OnDestroy,
   OnInit,
   afterNextRender,
+  computed,
   inject,
   signal,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 import { Document, Progress } from '../documents';
+
+// Pages kept drawn around the current one on each side; distant canvases are released.
+const NEARBY = 1;
 
 /** The PDF view: draws the source PDF's pages with PDF.js and saves the visible page. */
 @Component({
@@ -32,21 +36,38 @@ export class PdfView implements OnInit, OnDestroy {
   readonly doc = signal<Document | null>(null);
   readonly pages = signal<number[]>([]);
   readonly currentPage = signal(1);
+  readonly pageSize = signal<{ width: number; height: number } | null>(null);
+  readonly pageAspect = computed(() => {
+    const size = this.pageSize();
+    return size === null ? null : `${size.width} / ${size.height}`;
+  });
 
   private pdf: PDFDocumentProxy | null = null;
+  private loadingTask: PDFDocumentLoadingTask | null = null;
+  private destroyed = false;
+  private restored = false;
   private paragraphIndex = 0;
   private readStatus: Document['read_status'] = 'unread';
+  private readonly rendered = new Set<number>();
+  private saveInFlight = false;
+  private pendingPage: number | null = null;
 
   ngOnInit(): void {
     window.addEventListener('scroll', this.onScroll);
     this.http.get<Document>(`/api/documents/${this.id}`).subscribe({
       next: (doc) => {
+        if (this.destroyed) {
+          return;
+        }
         if (doc.kind !== 'pdf' || doc.status === 'queued' || doc.status === 'converting') {
           this.router.navigate(['/']);
           return;
         }
         this.doc.set(doc);
         this.http.get<Progress>(`/api/documents/${this.id}/progress`).subscribe((progress) => {
+          if (this.destroyed) {
+            return;
+          }
           this.paragraphIndex = progress.paragraph_index;
           this.readStatus = progress.read_status;
           this.currentPage.set(Math.max(1, progress.pdf_page));
@@ -57,10 +78,17 @@ export class PdfView implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     window.removeEventListener('scroll', this.onScroll);
+    void this.loadingTask?.destroy();
+    this.loadingTask = null;
+    this.pdf = null;
   }
 
   onScroll = (): void => {
+    if (!this.restored) {
+      return;
+    }
     const pages = Array.from(
       this.host.nativeElement.querySelectorAll('.pdf__page'),
     ) as HTMLElement[];
@@ -81,47 +109,110 @@ export class PdfView implements OnInit, OnDestroy {
         : current;
     if (page !== current) {
       this.currentPage.set(page);
-      this.putProgress(page);
+      this.updateWindow(page);
+      this.queueSave(page);
     }
   };
 
   private load(): void {
     GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', document.baseURI).href;
-    getDocument({ url: `/api/documents/${this.id}/source` })
-      .promise.then((pdf) => {
+    const task = getDocument({ url: `/api/documents/${this.id}/source` });
+    this.loadingTask = task;
+    task.promise
+      .then(async (pdf) => {
+        if (this.destroyed) {
+          return;
+        }
         this.pdf = pdf;
+        // Measure page 1 before restoring: the placeholder aspect ratio and the scroll
+        // restore both need real page metrics, and scrolls stay ignored until then.
+        const first = await pdf.getPage(1);
+        if (this.destroyed) {
+          return;
+        }
+        const viewport = first.getViewport({ scale: 1 });
+        this.pageSize.set({ width: viewport.width, height: viewport.height });
         this.pages.set(Array.from({ length: pdf.numPages }, (_, i) => i + 1));
         const saved = Math.min(this.currentPage(), pdf.numPages);
         this.currentPage.set(saved);
         afterNextRender(() => {
-          this.renderPages();
-          if (saved > 1) {
-            this.scrollTo(saved);
+          if (this.destroyed) {
+            return;
           }
+          this.scrollTo(saved);
+          this.updateWindow(saved);
+          this.restored = true;
         }, { injector: this.injector });
       })
-      .catch(() => this.router.navigate(['/']));
+      .catch(() => {
+        if (!this.destroyed) {
+          this.router.navigate(['/']);
+        }
+      });
   }
 
-  private renderPages(): void {
-    const canvases = Array.from(
-      this.host.nativeElement.querySelectorAll('canvas.pdf__canvas'),
-    ) as HTMLCanvasElement[];
-    canvases.forEach((canvas, i) => {
-      void this.renderPage(i + 1, canvas);
-    });
-  }
-
-  private async renderPage(pageNumber: number, canvas: HTMLCanvasElement): Promise<void> {
+  private updateWindow(page: number): void {
+    if (this.destroyed) {
+      return;
+    }
     const pdf = this.pdf;
     if (pdf === null) {
       return;
     }
-    const page = await pdf.getPage(pageNumber);
-    const viewport = page.getViewport({ scale: 1 });
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    await page.render({ canvas, viewport }).promise;
+    const wanted = new Set<number>();
+    for (const n of [page - NEARBY, page, page + NEARBY]) {
+      if (n >= 1 && n <= pdf.numPages) {
+        wanted.add(n);
+      }
+    }
+    for (const n of Array.from(this.rendered)) {
+      if (!wanted.has(n)) {
+        this.releasePage(n);
+      }
+    }
+    for (const n of wanted) {
+      if (!this.rendered.has(n)) {
+        void this.renderPage(n);
+      }
+    }
+  }
+
+  private async renderPage(pageNumber: number): Promise<void> {
+    if (this.destroyed || this.pdf === null || this.rendered.has(pageNumber)) {
+      return;
+    }
+    const pdf = this.pdf;
+    this.rendered.add(pageNumber);
+    try {
+      const page = await pdf.getPage(pageNumber);
+      if (this.destroyed) {
+        return;
+      }
+      const viewport = page.getViewport({ scale: 1 });
+      const canvas = this.canvasFor(pageNumber);
+      if (canvas === null) {
+        return;
+      }
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page.render({ canvas, viewport }).promise;
+    } catch {
+      this.rendered.delete(pageNumber);
+    }
+  }
+
+  private releasePage(pageNumber: number): void {
+    const canvas = this.canvasFor(pageNumber);
+    if (canvas !== null) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    this.rendered.delete(pageNumber);
+  }
+
+  private canvasFor(pageNumber: number): HTMLCanvasElement | null {
+    const element = this.host.nativeElement.querySelector(`[data-page="${pageNumber}"]`);
+    return element?.querySelector('canvas.pdf__canvas') ?? null;
   }
 
   private scrollTo(page: number): void {
@@ -129,7 +220,16 @@ export class PdfView implements OnInit, OnDestroy {
     target?.scrollIntoView({ block: 'start' });
   }
 
-  private putProgress(page: number): void {
+  private queueSave(page: number): void {
+    this.pendingPage = page;
+    if (!this.saveInFlight) this.flushSave();
+  }
+
+  private flushSave(): void {
+    if (this.pendingPage === null || this.destroyed) return;
+    const page = this.pendingPage;
+    this.pendingPage = null;
+    this.saveInFlight = true;
     this.http
       .put(`/api/documents/${this.id}/progress`, {
         paragraph_index: this.paragraphIndex,
@@ -137,6 +237,10 @@ export class PdfView implements OnInit, OnDestroy {
         read_status: this.readStatus,
         view: 'pdf',
       })
-      .subscribe();
+      .subscribe({ error: () => {} })
+      .add(() => {
+        this.saveInFlight = false;
+        if (!this.destroyed) this.flushSave();
+      });
   }
 }

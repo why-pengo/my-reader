@@ -1,8 +1,8 @@
 <article class="pdf" [attr.data-current-page]="currentPage()">
   <main class="pdf__pages">
     @for (page of pages(); track page) {
-      <div class="pdf__page" [attr.data-page]="page">
-        <canvas class="pdf__canvas"></canvas>
+      <div class="pdf__page" [attr.data-page]="page" [style.aspect-ratio]="pageAspect()">
+        <canvas class="pdf__canvas" width="0" height="0"></canvas>
       </div>
     }
   </main>
