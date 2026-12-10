@@ -464,4 +464,87 @@ describe('PdfView', () => {
     expect(getPage).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it('renders the PDF canvas at the displayed size and device pixel ratio', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+
+    const origDpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const origCw = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth');
+    try {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+      Object.defineProperty(Element.prototype, 'clientWidth', {
+        get: () => 640,
+        configurable: true,
+      });
+
+      const fixture = await openPdfView();
+
+      const canvases = els(
+        fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+      );
+      expect(canvases[0].width).toBe(1280);
+      expect(canvases[0].height).toBe(1706);
+      expect(canvases[1].width).toBe(0);
+      expect(canvases[1].height).toBe(0);
+      expect(canvases[2].width).toBe(0);
+      expect(canvases[2].height).toBe(0);
+      expect(render).toHaveBeenCalledTimes(2);
+
+      controller.verify();
+    } finally {
+      if (origDpr) Object.defineProperty(window, 'devicePixelRatio', origDpr);
+      if (origCw) Object.defineProperty(Element.prototype, 'clientWidth', origCw);
+    }
+  });
+
+  it('sends the pending page when the view is destroyed mid-save', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    getDocument.mockReturnValueOnce({
+      promise: Promise.resolve({ numPages: 5, getPage }),
+      destroy,
+    });
+    const fixture = await openPdfView();
+
+    // Page 2 becomes current while its save is in flight; do not flush it yet.
+    stubPageRects(fixture, { 1: 32, 2: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    const first = controller.expectOne(PUT_PROGRESS);
+    expect(first.request.body).toMatchObject({ pdf_page: 2 });
+
+    // Pages 3 and 4 become current; no extra PUT is open (coalesced).
+    stubPageRects(fixture, { 1: 32, 2: 32, 3: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    stubPageRects(fixture, { 1: 32, 2: 32, 3: 32, 4: 500 });
+    window.dispatchEvent(new Event('scroll'));
+
+    fixture.destroy();
+    expect(controller.match(PUT_PROGRESS)).toHaveLength(0);
+
+    // Flushing page 2's PUT completes the in-flight request and sends the pending page.
+    first.flush({
+      document_id: 'd1',
+      paragraph_index: 7,
+      pdf_page: 2,
+      read_status: 'reading',
+      view: 'pdf',
+      updated_at: '2026-12-09T00:00:00Z',
+    });
+    const page4 = controller.expectOne(PUT_PROGRESS);
+    expect(page4.request.body).toEqual({
+      paragraph_index: 7,
+      pdf_page: 4,
+      read_status: 'reading',
+      view: 'pdf',
+    });
+    page4.flush({
+      document_id: 'd1',
+      paragraph_index: 7,
+      pdf_page: 4,
+      read_status: 'reading',
+      view: 'pdf',
+      updated_at: '2026-12-09T00:00:00Z',
+    });
+
+    controller.verify();
+  });
 });
