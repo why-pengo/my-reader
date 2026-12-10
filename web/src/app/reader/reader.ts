@@ -8,11 +8,13 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Document, Progress } from '../documents';
 import { RenderedBlock, renderDocument } from '../blocks';
+import { SettingsSheet } from '../settings-sheet/settings-sheet';
 
 const SCROLL_SAVE_INTERVAL_MS = 3000;
 
@@ -22,7 +24,7 @@ type SaveStatus = 'reading' | 'finished';
 @Component({
   selector: 'app-reader',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, SettingsSheet],
   templateUrl: './reader.html',
 })
 export class Reader implements OnInit, OnDestroy {
@@ -32,6 +34,8 @@ export class Reader implements OnInit, OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
 
+  readonly aaButton = viewChild<ElementRef<HTMLButtonElement>>('aaButton');
+
   readonly id = this.route.snapshot.paramMap.get('id') ?? '';
 
   readonly document = signal<Document | null>(null);
@@ -39,6 +43,7 @@ export class Reader implements OnInit, OnDestroy {
   readonly chapterStarts = signal<number[]>([]);
   readonly currentIndex = signal(0);
   readonly barsHidden = signal(false);
+  readonly sheetOpen = signal(false);
 
   readonly title = computed(() => this.document()?.title ?? '');
   readonly kind = computed(() => this.document()?.kind ?? '');
@@ -214,6 +219,22 @@ export class Reader implements OnInit, OnDestroy {
   }
 
   toggleBars(): void {
+    // The sheet keeps the bars shown (docs/design.md, Reader): a tap above the
+    // open sheet must not hide them.
+    if (this.sheetOpen()) {
+      return;
+    }
     this.barsHidden.update((hidden) => !hidden);
+  }
+
+  openSheet(): void {
+    this.sheetOpen.set(true);
+  }
+
+  closeSheet(): void {
+    this.sheetOpen.set(false);
+    afterNextRender(() => this.aaButton()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 }
