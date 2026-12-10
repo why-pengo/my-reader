@@ -80,6 +80,7 @@ export class PdfView implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     window.removeEventListener('scroll', this.onScroll);
+    this.flushSave();
     void this.loadingTask?.destroy();
     this.loadingTask = null;
     this.pdf = null;
@@ -188,11 +189,15 @@ export class PdfView implements OnInit, OnDestroy {
       if (this.destroyed) {
         return;
       }
-      const viewport = page.getViewport({ scale: 1 });
+      const base = page.getViewport({ scale: 1 });
       const canvas = this.canvasFor(pageNumber);
       if (canvas === null) {
         return;
       }
+      const element = canvas.closest('.pdf__page') as HTMLElement | null;
+      const displayWidth = element?.clientWidth || base.width;
+      const scale = (displayWidth * (window.devicePixelRatio || 1)) / base.width;
+      const viewport = page.getViewport({ scale });
       canvas.width = viewport.width;
       canvas.height = viewport.height;
       await page.render({ canvas, viewport }).promise;
@@ -221,12 +226,15 @@ export class PdfView implements OnInit, OnDestroy {
   }
 
   private queueSave(page: number): void {
+    if (this.destroyed) {
+      return;
+    }
     this.pendingPage = page;
     if (!this.saveInFlight) this.flushSave();
   }
 
   private flushSave(): void {
-    if (this.pendingPage === null || this.destroyed) return;
+    if (this.pendingPage === null || this.saveInFlight) return;
     const page = this.pendingPage;
     this.pendingPage = null;
     this.saveInFlight = true;
@@ -240,7 +248,7 @@ export class PdfView implements OnInit, OnDestroy {
       .subscribe({ error: () => undefined })
       .add(() => {
         this.saveInFlight = false;
-        if (!this.destroyed) this.flushSave();
+        this.flushSave();
       });
   }
 }
