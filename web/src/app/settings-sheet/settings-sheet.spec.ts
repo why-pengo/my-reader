@@ -19,7 +19,7 @@ describe('SettingsSheet', () => {
   it('shows one slider per setting with its value and unit, one button per palette and a Done button', () => {
     const fixture = TestBed.createComponent(SettingsSheet);
     fixture.detectChanges();
-    const el = fixture.nativeElement;
+    const el = fixture.nativeElement as HTMLElement;
 
     const sliders = el.querySelectorAll('input[type="range"]');
     expect(sliders).toHaveLength(5);
@@ -46,7 +46,7 @@ describe('SettingsSheet', () => {
   it('each slider uses its setting range and step from the store', () => {
     const fixture = TestBed.createComponent(SettingsSheet);
     fixture.detectChanges();
-    const el = fixture.nativeElement;
+    const el = fixture.nativeElement as HTMLElement;
 
     const sliders = el.querySelectorAll('input[type="range"]');
     const specs = [
@@ -70,7 +70,7 @@ describe('SettingsSheet', () => {
   it('moving a slider changes the setting and its displayed value at once', () => {
     const fixture = TestBed.createComponent(SettingsSheet);
     fixture.detectChanges();
-    const el = fixture.nativeElement;
+    const el = fixture.nativeElement as HTMLElement;
 
     const slider = el.querySelector('input[data-setting="textSize"]') as HTMLInputElement;
     slider.value = '30';
@@ -85,7 +85,7 @@ describe('SettingsSheet', () => {
   it('choosing a palette applies it at once', () => {
     const fixture = TestBed.createComponent(SettingsSheet);
     fixture.detectChanges();
-    const el = fixture.nativeElement;
+    const el = fixture.nativeElement as HTMLElement;
 
     const blackBtn = Array.from(el.querySelectorAll('button.settings-sheet__palette')).find(
       (b) => b.textContent?.trim() === 'Black',
@@ -99,7 +99,7 @@ describe('SettingsSheet', () => {
   it("the selected palette's button has the selected class", () => {
     const fixture = TestBed.createComponent(SettingsSheet);
     fixture.detectChanges();
-    const el = fixture.nativeElement;
+    const el = fixture.nativeElement as HTMLElement;
 
     const btns = Array.from(el.querySelectorAll('button.settings-sheet__palette')) as HTMLButtonElement[];
     const charcoalBtn = btns.find((b) => b.textContent?.trim() === 'Charcoal')!;
@@ -124,7 +124,7 @@ describe('SettingsSheet', () => {
   });
 
   it('Done emits the done output', () => {
-    const fixture = TestBed.createComponent(SettingsSheet);
+    const fixture = TestBed.createComponent<SettingsSheet>(SettingsSheet);
     fixture.detectChanges();
     const componentInstance = fixture.componentInstance;
     const spy = vi.fn();
