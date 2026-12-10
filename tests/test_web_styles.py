@@ -123,6 +123,30 @@ def test_h1_renders_at_1_45em_bold_and_h2_at_1_1em_bold_in_the_accent_colour():
     )
 
 
+def test_no_reader_column_rule_declares_a_literal_line_height():
+    # The line-height slider sets ``--line-height`` on the store; a literal line height on
+    # any ``.reader__column`` rule (the chapter headings included) would pin that text and
+    # the slider would never move it, so every such rule must declare ``var(--line-height)``.
+    for selectors, body in _RULE.findall(STYLES):
+        # A ``//`` comment line above a rule sticks to its selector list (the regex takes
+        # everything up to the brace), so drop comment lines before matching selectors.
+        selectors = "\n".join(
+            line for line in selectors.splitlines() if not line.lstrip().startswith("//")
+        )
+        for selector in (part.strip() for part in selectors.split(",")):
+            if not selector.startswith(".reader__column"):
+                continue
+            for line in body.splitlines():
+                line = line.strip().rstrip(";")
+                if line.startswith("line-height:"):
+                    value = " ".join(line.split(":", 1)[1].split())
+                    assert (
+                        "var(--line-height)" in value
+                    ), f"{selector} hard-codes line-height: {value}"
+    # The heading itself must carry no line-height at all, so it inherits the store's.
+    assert "line-height" not in _declarations(".reader__column h1")
+
+
 def test_figures_render_on_a_white_backing_with_an_8px_radius_and_filter_invert_1_hue_rotate_180deg():
     _assert_declares(
         ".reader__block img",
