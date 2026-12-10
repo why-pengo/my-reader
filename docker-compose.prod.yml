@@ -1,0 +1,51 @@
+# The prod stack for the m4mini prod VM, started by `make deploy` from dotfiles.
+# DEPLOY_TAG pins the release version for both images (dotfiles deploy/README.md).
+# Only the api is published, on loopback: dotfiles' tailnet proxy fronts 14040.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    image: "my-reader-api:${DEPLOY_TAG:?}"
+    ports:
+      - "127.0.0.1:14041:8000"
+    environment:
+      DATA_DIR: /data
+      WEB_DIST: /app/web
+    volumes:
+      - type: volume
+        source: my_reader_db
+        target: /data
+      - type: bind
+        source: "${DEPLOY_DATA:?}/docs"
+        target: /data/docs
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=5).close()"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    image: "my-reader-worker:${DEPLOY_TAG:?}"
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - type: volume
+        source: my_reader_db
+        target: /data
+      - type: bind
+        source: "${DEPLOY_DATA:?}/docs"
+        target: /data/docs
+    restart: unless-stopped
+
+volumes:
+  my_reader_db:

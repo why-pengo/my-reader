@@ -1,0 +1,60 @@
+# Dev stack, run in the dev VM: `vm make up`. Ports from the 13020 block (dotfiles ports.md):
+# 13020 web, 13021 api. Binds use PROJECT_ABS (exported by the Makefile), never ./ —
+# see the ~/workspace symlink note in AGENTS.md.
+services:
+  api:
+    build: .
+    command: uvicorn my_reader.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/src
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-13021}:8000"
+    volumes:
+      - ${PROJECT_ABS:-.}/src:/app/src
+      - ${PROJECT_ABS:-.}/data:/data
+    env_file:
+      - path: .env
+        required: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Polls the document table and converts queued PDFs with Docling. Same bind-mount
+  # rule as api: PROJECT_ABS, never ./ (see AGENTS.md).
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    command: python -m my_reader.worker
+    volumes:
+      - ${PROJECT_ABS:-.}/src:/app/src
+      - ${PROJECT_ABS:-.}/data:/data
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
+
+  web:
+    image: node:24-slim
+    working_dir: /app
+    command: sh -c "npm ci --no-audit --no-fund && npx ng serve --host 0.0.0.0 --port 4200"
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-13020}:4200"
+    environment:
+      API_URL: http://api:8000
+    volumes:
+      - ${PROJECT_ABS:-.}/web:/app
+      - web_node_modules:/app/node_modules
+    # npm ci runs first, so `up --wait` must wait for ng serve, not just the container.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4200').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 300s
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  web_node_modules:

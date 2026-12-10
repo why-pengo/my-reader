@@ -1,0 +1,66 @@
+[project]
+name = "my-reader"
+version = "0.1.0"
+description = "Dark-mode OpenDyslexic reader for my own PDFs and markdown"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.120",
+    "uvicorn[standard]>=0.38",
+    "python-multipart>=0.0.20",
+]
+
+[project.optional-dependencies]
+dev = [
+    "black>=25",
+    "bumpver>=2025.1131",
+    "httpx2>=2.18",
+    "pytest>=9",
+    "pytest-cov>=7",
+    "pyyaml>=6",
+    "ruff>=0.14",
+]
+worker = [
+    "docling>=2.157",
+]
+
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.black]
+line-length = 100
+extend-exclude = "/(\\.venv|venv|build|dist|web)/"
+
+[tool.ruff]
+line-length = 100
+extend-exclude = [".venv", "venv", "build", "dist", "web"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I"]
+ignore = ["E203", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["my_reader"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.bumpver]
+current_version = "0.1.0"
+version_pattern = "MAJOR.MINOR.PATCH"
+commit_message = "chore: bump version {old_version} -> {new_version}"
+commit = true
+tag = true
+push = false
+
+[tool.bumpver.file_patterns]
+"pyproject.toml" = ['^version = "{version}"', 'current_version = "{version}"']
+"web/package.json" = ['"version": "{version}"']

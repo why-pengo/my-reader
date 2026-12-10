@@ -1,0 +1,4 @@
+app: my-reader
+port: 14040
+upstream: 14041
+compose: docker-compose.prod.yml
