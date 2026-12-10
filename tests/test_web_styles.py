@@ -18,6 +18,11 @@ _RULE = re.compile(r"(?s)([^{}]+)\{([^{}]*)\}")
 def _declarations(selector: str) -> dict[str, str]:
     """The declarations of the rule whose selector list contains ``selector``."""
     for selectors, body in _RULE.findall(STYLES):
+        # A ``//`` comment line above a rule sticks to its selector list (the regex takes
+        # everything up to the brace), so drop comment lines before matching selectors.
+        selectors = "\n".join(
+            line for line in selectors.splitlines() if not line.lstrip().startswith("//")
+        )
         if selector in [part.strip() for part in selectors.split(",")]:
             declarations = {}
             for line in body.splitlines():
@@ -134,3 +139,56 @@ def test_every_reader_control_is_at_least_44_by_44px():
 
 def test_a_saved_paragraph_scrolls_clear_of_the_64px_top_bar():
     _assert_declares(".reader__block", scroll_margin_top="64px")
+
+
+def test_the_settings_sheet_is_a_bottom_sheet_with_20px_top_corners():
+    # ``_declarations`` keeps values as written, and the sheet will carry ``bottom: 0``,
+    # so the declaration reads '0', not '0px'.
+    _assert_declares(
+        ".settings-sheet",
+        position="fixed",
+        bottom="0",
+        background="var(--color-bar)",
+        border_radius="20px 20px 0 0",
+    )
+
+
+def test_every_control_in_the_settings_sheet_is_at_least_44_by_44px():
+    for selector in (
+        ".settings-sheet__slider",
+        ".settings-sheet__palette",
+        ".settings-sheet__done",
+    ):
+        _assert_declares(selector, min_width="44px", min_height="44px")
+
+
+def test_the_selected_palette_button_has_a_2px_accent_ring():
+    _assert_declares(
+        ".settings-sheet__palette--selected", box_shadow="0 0 0 2px var(--color-accent)"
+    )
+
+
+def test_the_reader_text_uses_the_text_size_line_height_letter_and_word_spacing_settings():
+    _assert_declares(
+        ".reader",
+        font_size="var(--text-size)",
+        line_height="var(--line-height)",
+        letter_spacing="var(--letter-spacing)",
+        word_spacing="var(--word-spacing)",
+    )
+    reader = _declarations(".reader")
+    assert "px" not in reader["font-size"]
+    assert re.fullmatch(r"[0-9.]+", reader["line-height"]) is None
+
+
+def test_the_settings_sheet_template_carries_the_sheet_classes():
+    # Read lazily: the template does not exist until the implementation lands, and a
+    # missing file must fail this test alone, not the whole module's collection.
+    template = (WEB / "app" / "settings-sheet" / "settings-sheet.html").read_text()
+    for cls in (
+        "settings-sheet",
+        "settings-sheet__slider",
+        "settings-sheet__palette",
+        "settings-sheet__done",
+    ):
+        assert cls in template
