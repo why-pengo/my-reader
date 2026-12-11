@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { vi } from 'vitest';
 
 import { Reader } from './reader';
+import { ContentsEntry } from '../documents';
 
 function els<T extends Element>(nodeList: NodeListOf<T>): T[] {
   return Array.from(nodeList);
@@ -97,6 +98,7 @@ describe('Reader', () => {
     doc?: Partial<Doc>;
     progress?: Partial<Progress>;
     markdown?: string;
+    contents?: ContentsEntry[];
   }
 
   async function openDoc(options: OpenOptions = {}): Promise<ComponentFixture<Reader>> {
@@ -111,6 +113,9 @@ describe('Reader', () => {
     controller
       .expectOne({ method: 'GET', url: '/api/documents/d1/markdown' })
       .flush(options.markdown ?? MARKDOWN);
+    controller
+      .expectOne({ method: 'GET', url: '/api/documents/d1/contents' })
+      .flush(options.contents ?? []);
     fixture.detectChanges();
     return fixture;
   }
@@ -442,6 +447,31 @@ describe('Reader', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
+  it("the reader's top bar has a Contents button that opens the contents sheet", async () => {
+    const fixture = await openDoc({});
+    const top = fixture.nativeElement.querySelector('header.reader__top');
+    expect(top).not.toBeNull();
+    const contentsBtn = top.querySelector('button.reader__contents') as HTMLButtonElement;
+    expect(contentsBtn).not.toBeNull();
+    expect(contentsBtn.textContent?.trim()).toBe('Contents');
+
+    // The Contents button sits before the Aa button in the top bar.
+    const buttons = els(top.querySelectorAll('button'));
+    const contentsIndex = buttons.findIndex((b) => b.classList.contains('reader__contents'));
+    const aaIndex = buttons.findIndex((b) => b.classList.contains('reader__aa'));
+    expect(contentsIndex).toBeGreaterThanOrEqual(0);
+    expect(contentsIndex).toBeLessThan(aaIndex);
+
+    contentsBtn.click();
+    fixture.detectChanges();
+
+    const sheet = fixture.nativeElement.querySelector('section.contents-sheet');
+    expect(sheet).not.toBeNull();
+    expect(sheet.querySelector('h2.contents-sheet__heading')?.textContent?.trim()).toBe('Contents');
+
+    TestBed.inject(HttpTestingController).verify();
+  });
+
   it('the Aa button opens a bottom sheet with the settings, and Done closes it', async () => {
     const fixture = await openDoc({});
     const aaBtn = fixture.nativeElement.querySelector('button.reader__aa') as HTMLButtonElement;
@@ -504,6 +534,150 @@ describe('Reader', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
+  it('choosing an entry closes the sheet, scrolls to its heading block and saves progress at that block', async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+
+    const controller = TestBed.inject(HttpTestingController);
+    // Six blocks: h1(0), p(1), h2(2), p(3), p(4), h1(5). The 'sub' entry's heading block
+    // is block 2, which is not the last block, so the save is 'reading'.
+    const fixture = await openDoc({
+      markdown: CHAPTERED_MARKDOWN,
+      contents: [
+        { title: 'One', level: 1, page: 1, heading: 0 },
+        { title: 'sub', level: 2, page: 1, heading: 1 },
+        { title: 'Two', level: 1, page: 2, heading: 2 },
+      ],
+    });
+
+    const contentsBtn = fixture.nativeElement.querySelector('button.reader__contents') as HTMLButtonElement;
+    contentsBtn.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('section.contents-sheet')).not.toBeNull();
+
+    const sheet = fixture.nativeElement.querySelector('section.contents-sheet');
+    const subBtn = els(sheet.querySelectorAll('button.contents-sheet__entry')).find(
+      (b) => b.textContent?.trim() === 'sub',
+    ) as HTMLButtonElement;
+    expect(subBtn).toBeDefined();
+    subBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // The sheet is gone, block 2 scrolled into view and progress landed exactly there.
+    expect(fixture.nativeElement.querySelector('section.contents-sheet')).toBeNull();
+    expect(scrolled).toHaveLength(1);
+    expect((scrolled[0] as HTMLElement).getAttribute('data-p')).toBe('2');
+
+    const put = controller.expectOne(PUT_PROGRESS);
+    expect(put.request.body).toEqual({
+      paragraph_index: 2,
+      pdf_page: 1,
+      read_status: 'reading',
+      view: 'reflow',
+    });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+
+    controller.verify();
+  });
+
+  it('the sheet lists only entries with a heading, in order, level 2 indented', async () => {
+    const fixture = await openDoc({
+      markdown: CHAPTERED_MARKDOWN,
+      contents: [
+        { title: 'Cover', level: 1, page: 1, heading: null },
+        { title: 'One', level: 1, page: 2, heading: 0 },
+        { title: 'sub', level: 2, page: 2, heading: 1 },
+      ],
+    });
+    (fixture.nativeElement.querySelector('button.reader__contents') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const buttons = els(
+      fixture.nativeElement.querySelectorAll('button.contents-sheet__entry'),
+    ) as HTMLButtonElement[];
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['One', 'sub']);
+    expect(buttons[1].classList.contains('contents-sheet__entry--level-2')).toBe(true);
+
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('a Setext heading is not counted, as the contents endpoint does not count it', async () => {
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+    const controller = TestBed.inject(HttpTestingController);
+    // Blocks: Preface (Setext, 0), text (1), # Chapter (2), body (3). The endpoint's heading 0
+    // is `# Chapter`, the first ATX heading.
+    const fixture = await openDoc({
+      markdown: 'Preface\n=======\n\ntext\n\n# Chapter\n\nbody\n',
+      contents: [{ title: 'Chapter', level: 1, page: 1, heading: 0 }],
+    });
+    (fixture.nativeElement.querySelector('button.reader__contents') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('button.contents-sheet__entry') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect((scrolled[0] as HTMLElement).getAttribute('data-p')).toBe('2');
+    controller.expectOne(PUT_PROGRESS).flush(null, { status: 204, statusText: 'No Content' });
+    controller.verify();
+  });
+
+  it('choosing an entry gives focus back to the Contents button', async () => {
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openDoc({
+      markdown: CHAPTERED_MARKDOWN,
+      contents: [{ title: 'Two', level: 1, page: 2, heading: 2 }],
+    });
+    const contentsBtn = fixture.nativeElement.querySelector(
+      'button.reader__contents',
+    ) as HTMLButtonElement;
+    contentsBtn.click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('button.contents-sheet__entry') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.activeElement).toBe(contentsBtn);
+    controller.expectOne(PUT_PROGRESS).flush(null, { status: 204, statusText: 'No Content' });
+    controller.verify();
+  });
+
+  it('Done closes the sheet without moving', async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openDoc({});
+
+    const contentsBtn = fixture.nativeElement.querySelector('button.reader__contents') as HTMLButtonElement;
+    contentsBtn.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('section.contents-sheet')).not.toBeNull();
+
+    const doneBtn = fixture.nativeElement.querySelector(
+      'button.contents-sheet__done',
+    ) as HTMLButtonElement;
+    doneBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('section.contents-sheet')).toBeNull();
+    expect(scrolled).toHaveLength(0);
+    controller.expectNone(PUT_PROGRESS);
+
+    controller.verify();
+  });
+
   it('the bottom bar shows Chapter N of M, a progress track and the percentage read', async () => {
     // Six blocks, current index 3: the h1 chapters start at 0 and 5, so N is 1 of M 2.
     // Percentage = round(100 * 3 / (6 - 1)) = 60.
@@ -519,6 +693,41 @@ describe('Reader', () => {
     const fill = bottom.querySelector('div.reader__fill') as HTMLElement;
     expect(fill.style.width).toBe('60%');
     expect(bottom.querySelector('span.reader__percent')?.textContent?.trim()).toBe('60%');
+
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('the bottom bar shows Chapter N of M counted over the listed entries', async () => {
+    // Six blocks, current index 3: all three entries have a heading block (0, 2 and 5),
+    // so the current listed entry is 'sub' at block 2 — the second of three: Chapter 2 of 3.
+    const fixture = await openDoc({
+      markdown: CHAPTERED_MARKDOWN,
+      progress: { paragraph_index: 3, read_status: 'reading' },
+      contents: [
+        { title: 'One', level: 1, page: 1, heading: 0 },
+        { title: 'sub', level: 2, page: 1, heading: 1 },
+        { title: 'Two', level: 1, page: 2, heading: 2 },
+      ],
+    });
+
+    const bottom = fixture.nativeElement.querySelector('footer.reader__bottom');
+    expect(bottom).not.toBeNull();
+    expect(bottom.querySelector('span.reader__chapter')?.textContent?.trim()).toBe('Chapter 2 of 3');
+
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('with no listed entries the bottom bar keeps the heading-based count', async () => {
+    // No contents entries: the h1 chapters start at 0 and 5, so index 3 stays chapter 1 of 2.
+    const fixture = await openDoc({
+      markdown: CHAPTERED_MARKDOWN,
+      progress: { paragraph_index: 3, read_status: 'reading' },
+      contents: [],
+    });
+
+    const bottom = fixture.nativeElement.querySelector('footer.reader__bottom');
+    expect(bottom).not.toBeNull();
+    expect(bottom.querySelector('span.reader__chapter')?.textContent?.trim()).toBe('Chapter 1 of 2');
 
     TestBed.inject(HttpTestingController).verify();
   });

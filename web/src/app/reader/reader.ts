@@ -12,8 +12,9 @@ import {
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Document, Progress } from '../documents';
+import { ContentsEntry, Document, DocumentsService, Progress } from '../documents';
 import { RenderedBlock, renderDocument } from '../blocks';
+import { ContentsSheet } from '../contents-sheet/contents-sheet';
 import { SettingsSheet } from '../settings-sheet/settings-sheet';
 
 const SCROLL_SAVE_INTERVAL_MS = 3000;
@@ -24,7 +25,7 @@ type SaveStatus = 'reading' | 'finished';
 @Component({
   selector: 'app-reader',
   standalone: true,
-  imports: [RouterLink, SettingsSheet],
+  imports: [RouterLink, ContentsSheet, SettingsSheet],
   templateUrl: './reader.html',
 })
 export class Reader implements OnInit, OnDestroy {
@@ -33,8 +34,10 @@ export class Reader implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
+  private readonly documents = inject(DocumentsService);
 
   readonly aaButton = viewChild<ElementRef<HTMLButtonElement>>('aaButton');
+  readonly contentsButton = viewChild<ElementRef<HTMLButtonElement>>('contentsButton');
 
   readonly id = this.route.snapshot.paramMap.get('id') ?? '';
 
@@ -44,6 +47,30 @@ export class Reader implements OnInit, OnDestroy {
   readonly currentIndex = signal(0);
   readonly barsHidden = signal(false);
   readonly sheetOpen = signal(false);
+  readonly contentsOpen = signal(false);
+  readonly headingBlocks = signal<number[]>([]);
+  readonly contents = signal<ContentsEntry[]>([]);
+
+  /** Entries with a heading, each with the block its heading renders as (#47). */
+  readonly listed = computed(() => {
+    const blocks = this.headingBlocks();
+    return this.contents().flatMap((entry) => {
+      const block = entry.heading === null ? undefined : blocks[entry.heading];
+      return block === undefined ? [] : [{ entry, block }];
+    });
+  });
+
+  readonly listedEntries = computed(() => this.listed().map(({ entry }) => entry));
+
+  /** Position of the last listed entry at or before the current block; -1 before the first. */
+  readonly currentEntry = computed(() => {
+    const index = this.currentIndex();
+    let current = -1;
+    this.listed().forEach(({ block }, position) => {
+      if (block <= index) current = position;
+    });
+    return current;
+  });
 
   readonly title = computed(() => this.document()?.title ?? '');
   readonly kind = computed(() => this.document()?.kind ?? '');
@@ -57,6 +84,10 @@ export class Reader implements OnInit, OnDestroy {
   });
 
   readonly chapter = computed(() => {
+    const listed = this.listed();
+    if (listed.length > 0) {
+      return { number: Math.max(1, this.currentEntry() + 1), total: listed.length };
+    }
     const starts = this.chapterStarts();
     if (starts.length === 0) {
       return { number: 1, total: 1 };
@@ -96,6 +127,12 @@ export class Reader implements OnInit, OnDestroy {
               const rendered = renderDocument(markdown, this.id);
               this.blocks.set(rendered.blocks);
               this.chapterStarts.set(rendered.chapterStarts);
+              this.headingBlocks.set(rendered.headingBlocks);
+              this.documents.contents(this.id).subscribe({
+                next: (entries) => this.contents.set(entries),
+                // No contents: the bottom bar keeps counting headings.
+                error: () => this.contents.set([]),
+              });
               const lastIndex = Math.max(0, rendered.blocks.length - 1);
               const savedIndex = Math.min(progress.paragraph_index, lastIndex);
               this.currentIndex.set(savedIndex);
@@ -227,14 +264,40 @@ export class Reader implements OnInit, OnDestroy {
   toggleBars(): void {
     // The sheet keeps the bars shown (docs/design.md, Reader): a tap above the
     // open sheet must not hide them.
-    if (this.sheetOpen()) {
+    if (this.sheetOpen() || this.contentsOpen()) {
       return;
     }
     this.barsHidden.update((hidden) => !hidden);
   }
 
   openSheet(): void {
+    this.contentsOpen.set(false);
     this.sheetOpen.set(true);
+  }
+
+  openContents(): void {
+    this.sheetOpen.set(false);
+    this.contentsOpen.set(true);
+  }
+
+  closeContents(): void {
+    this.contentsOpen.set(false);
+    afterNextRender(() => this.contentsButton()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  /** Jump to the chosen entry's heading block and save progress there. */
+  chooseEntry(entry: ContentsEntry): void {
+    const block = this.listed().find((item) => item.entry === entry)?.block;
+    this.closeContents();
+    if (block === undefined) {
+      return;
+    }
+    this.currentIndex.set(block);
+    this.scrollTo(block);
+    const lastIndex = this.blocks().length - 1;
+    this.commitSave(block, block === lastIndex ? 'finished' : 'reading');
   }
 
   closeSheet(): void {

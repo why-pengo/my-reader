@@ -260,3 +260,30 @@ def test_long_lines_wrap_inside_the_column_so_the_page_never_scrolls_sideways():
     # widened the page to 10x the window on the first real book (0.2.0).
     _assert_declares(".reader__column", overflow_wrap="anywhere")
     _assert_declares(".reader__column pre", white_space="pre-wrap")
+
+
+def test_the_contents_sheet_is_a_bottom_sheet_with_20px_top_corners():
+    _assert_declares(
+        ".contents-sheet",
+        position="fixed",
+        bottom="0",
+        background="var(--color-bar)",
+        border_radius="20px 20px 0 0",
+    )
+
+
+def test_the_current_contents_entry_is_marked_in_the_accent_colour():
+    _assert_declares(".contents-sheet__entry--current", color="var(--color-accent)")
+
+
+def test_level_2_contents_entries_sit_24px_further_in_than_level_1():
+    # The level 1 entries carry the 16px side padding; the level 2 entries sit a further
+    # 24px in, so their left padding is the 16px entry padding plus the 24px indent: 40px.
+    _assert_declares(".contents-sheet__entry", padding="0 16px")
+    _assert_declares(".contents-sheet__entry--level-2", padding_left="40px")
+
+
+def test_every_control_in_the_contents_sheet_and_the_reader_contents_button_is_at_least_44_by_44px():
+    for selector in (".reader__contents", ".contents-sheet__entry", ".contents-sheet__done"):
+        _assert_declares(selector, min_width="44px", min_height="44px")
+    assert "reader__contents" in READER_TEMPLATE
