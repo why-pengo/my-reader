@@ -17,3 +17,18 @@ make e2e       # Playwright (make install-e2e once)
 ```
 
 `make` lists every target.
+
+## Production
+
+Released tags run on m4mini's `prod` VM at `https://m4mini-prod.tailb7b45c.ts.net:14040`
+(tailnet only), deployed from `~/dotfiles`:
+
+```sh
+make deploy APP=my-reader TAG=0.2.1     # a tag on main
+make rollback APP=my-reader             # back to the previous tag
+```
+
+The contract is `deploy.yaml` and `docker-compose.prod.yml`; the deploy itself is dotfiles'
+`deploy/README.md`. The database is the `my_reader_db` named volume; documents live in
+`~/deploy/my-reader/data/docs` on the X9 share. That share is virtiofs: `chown` there is a
+no-op (it stays uid 501), and the containers write to it as they are.
