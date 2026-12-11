@@ -312,6 +312,14 @@ body {
   line-height: var(--line-height);
   letter-spacing: var(--letter-spacing);
   word-spacing: var(--word-spacing);
+
+  // Long URLs break rather than widen the page.
+  overflow-wrap: anywhere;
+}
+
+// Docling can turn an index or a table into a code block: wrap it to the column.
+.reader__column pre {
+  white-space: pre-wrap;
 }
 
 .reader__block {

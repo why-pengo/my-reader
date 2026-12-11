@@ -253,3 +253,10 @@ def test_the_bars_in_the_reader_and_the_pdf_view_use_system_ui_not_opendyslexic(
         assert "system-ui" in font
         assert "OpenDyslexic" not in font
     assert "pdf__top" in PDF_TEMPLATE and "pdf__bottom" in PDF_TEMPLATE
+
+
+def test_long_lines_wrap_inside_the_column_so_the_page_never_scrolls_sideways():
+    # Docling can turn a book's index into code blocks, and notes carry long URLs: both
+    # widened the page to 10x the window on the first real book (0.2.0).
+    _assert_declares(".reader__column", overflow_wrap="anywhere")
+    _assert_declares(".reader__column pre", white_space="pre-wrap")
