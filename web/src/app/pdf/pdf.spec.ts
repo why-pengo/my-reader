@@ -13,7 +13,7 @@ import { SettingsStore } from '../settings';
 // The loading task's destroy() belongs to the task object getDocument returns; the
 // component does not import it, so it stays out of the vi.mock factory.
 const { getDocument, getPage, render, destroy } = vi.hoisted(() => {
-  const render = vi.fn(() => ({ promise: Promise.resolve() }));
+  const render = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() }));
   const getPage = vi.fn(() =>
     Promise.resolve({
       getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
@@ -650,7 +650,7 @@ describe('PdfView', () => {
     }
     render.mockClear();
 
-    TestBed.inject(SettingsStore).set('columnWidth', 480);
+    TestBed.inject(SettingsStore).set('columnWidth', 60);
     await settle(fixture);
 
     // The visible window is pages 1 and 2; both must re-render at the new width.
@@ -664,7 +664,189 @@ describe('PdfView', () => {
     expect(canvases[1].height).toBe(640);
     expect(canvases[2].width).toBe(0);
 
-    TestBed.inject(SettingsStore).set('columnWidth', 640);
+    TestBed.inject(SettingsStore).set('columnWidth', 100);
+    controller.verify();
+  });
+
+  it('a window width change redraws the visible PDF canvases at the new size', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+
+    const pages = els(fixture.nativeElement.querySelectorAll('.pdf__page')) as HTMLElement[];
+    for (const page of pages) {
+      Object.defineProperty(page, 'clientWidth', { value: 480, configurable: true });
+    }
+    render.mockClear();
+
+    const width = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: width + 200, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle(fixture);
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+
+    expect(render).toHaveBeenCalledTimes(2);
+    const canvases = els(
+      fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+    );
+    expect(canvases[0].width).toBe(480);
+    expect(canvases[1].width).toBe(480);
+    controller.verify();
+  });
+
+  async function changeWindowWidth(fixture: ComponentFixture<PdfView>): Promise<void> {
+    const width = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: width + 200, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle(fixture);
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+  }
+
+  it('a redraw while a page is still drawing cancels that render before drawing it again', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const pending = deferred<void>();
+    const cancel = vi.fn(() => pending.reject(new Error('cancelled')));
+    render.mockImplementationOnce(() => ({ promise: pending.promise, cancel }) as never);
+    const fixture = await openPdfView({});
+    render.mockClear();
+
+    TestBed.inject(SettingsStore).set('columnWidth', 60);
+    await settle(fixture);
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenCalledTimes(2);
+    const canvases = els(
+      fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+    );
+    expect(canvases[0].width).toBeGreaterThan(0);
+    TestBed.inject(SettingsStore).set('columnWidth', 100);
+    controller.verify();
+  });
+
+  it('a width change moves the page indicator to the page now at the top', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+    expect(fixture.componentInstance.currentPage()).toBe(1);
+    // Narrower pages: page 1 has scrolled above the top bar and page 2 starts the screen.
+    stubPageRects(fixture, { 1: 10, 2: 500 });
+
+    await changeWindowWidth(fixture);
+
+    expect(fixture.componentInstance.currentPage()).toBe(2);
+    controller.match(PUT_PROGRESS);
+    controller.verify();
+  });
+
+  it('a resize while the PDF is still opening leaves its first pages to draw', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const first = deferred<unknown>();
+    getPage.mockImplementationOnce(() => first.promise as never);
+    const fixture = TestBed.createComponent(PdfView);
+    fixture.detectChanges();
+    controller.expectOne({ method: 'GET', url: '/api/documents/d1' }).flush(doc());
+    fixture.detectChanges();
+    controller.expectOne({ method: 'GET', url: '/api/documents/d1/progress' }).flush(progress());
+    await fixture.whenStable();
+
+    await changeWindowWidth(fixture);
+    first.resolve({
+      getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+      render,
+    });
+    await settle(fixture);
+    await settle(fixture);
+
+    const canvases = els(
+      fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+    );
+    expect(canvases[0].width).toBe(600);
+    expect(canvases[1].width).toBe(600);
+    controller.verify();
+  });
+
+  it('a resize while opening is remembered, so resizing back afterwards redraws', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const first = deferred<unknown>();
+    getPage.mockImplementationOnce(() => first.promise as never);
+    const fixture = TestBed.createComponent(PdfView);
+    fixture.detectChanges();
+    controller.expectOne({ method: 'GET', url: '/api/documents/d1' }).flush(doc());
+    fixture.detectChanges();
+    controller.expectOne({ method: 'GET', url: '/api/documents/d1/progress' }).flush(progress());
+    await fixture.whenStable();
+
+    const width = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: width + 200, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    first.resolve({
+      getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+      render,
+    });
+    await settle(fixture);
+    await settle(fixture);
+    render.mockClear();
+
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle(fixture);
+
+    expect(render).toHaveBeenCalledTimes(2);
+    controller.verify();
+  });
+
+  it('after a column width change, showing or hiding the bars does not redraw', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+    TestBed.inject(SettingsStore).set('columnWidth', 60);
+    await settle(fixture);
+    render.mockClear();
+
+    fixture.componentInstance.toggleBars();
+    await settle(fixture);
+    fixture.componentInstance.toggleBars();
+    await settle(fixture);
+
+    expect(render).not.toHaveBeenCalled();
+    TestBed.inject(SettingsStore).set('columnWidth', 100);
+    controller.verify();
+  });
+
+  it('every page on screen is drawn, even when a narrow column fits more than the window', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+    // At 40% three short pages fit on screen while reading page 1.
+    stubPageRects(fixture, { 1: 300, 2: 600, 3: 760 });
+    render.mockClear();
+
+    TestBed.inject(SettingsStore).set('columnWidth', 40);
+    await settle(fixture);
+
+    expect(render).toHaveBeenCalledTimes(3);
+    TestBed.inject(SettingsStore).set('columnWidth', 100);
+    controller.verify();
+  });
+
+  it('a resize that keeps the window width, such as a toolbar hiding, does not redraw', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+    render.mockClear();
+
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle(fixture);
+
+    expect(render).not.toHaveBeenCalled();
     controller.verify();
   });
 });

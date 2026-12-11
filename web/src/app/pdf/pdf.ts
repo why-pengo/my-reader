@@ -9,12 +9,13 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist';
-import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { Document, Progress } from '../documents';
 import { SettingsStore } from '../settings';
 import { SettingsSheet } from '../settings-sheet/settings-sheet';
@@ -67,9 +68,13 @@ export class PdfView implements OnInit, OnDestroy {
   private restored = false;
   private paragraphIndex = 0;
   private readStatus: Document['read_status'] = 'unread';
-  private readonly rendered = new Set<number>();
+  // A page's entry is replaced whenever it is released, so a render that outlives its
+  // entry knows to stop; its task is cancelled so PDF.js frees the canvas for the next.
+  private readonly rendered = new Map<number, { task: RenderTask | null }>();
   private saveInFlight = false;
   private pendingPage: number | null = null;
+  private windowWidth = window.innerWidth;
+  private resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     // A column-width change resizes .pdf__page through --column-width, but a canvas is
@@ -77,12 +82,14 @@ export class PdfView implements OnInit, OnDestroy {
     // the visible window at the new size instead.
     effect(() => {
       this.settings.columnWidth();
-      this.redrawVisiblePages();
+      // Only the width is a dependency: the redraw reads the page and the bars too.
+      untracked(() => this.redrawVisiblePages());
     });
   }
 
   ngOnInit(): void {
     window.addEventListener('scroll', this.onScroll);
+    window.addEventListener('resize', this.onResize);
     this.http.get<Document>(`/api/documents/${this.id}`).subscribe({
       next: (doc) => {
         if (this.destroyed) {
@@ -109,11 +116,30 @@ export class PdfView implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     window.removeEventListener('scroll', this.onScroll);
+    window.removeEventListener('resize', this.onResize);
+    clearTimeout(this.resizeTimer);
     this.flushSave();
     void this.loadingTask?.destroy();
     this.loadingTask = null;
     this.pdf = null;
   }
+
+  // The page width is a share of the window's, so a wider window or a rotated iPad
+  // stretches the canvases too: redraw once the resize settles. A height-only resize,
+  // such as Safari's toolbar hiding, leaves the width alone and is skipped.
+  onResize = (): void => {
+    clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => {
+      if (window.innerWidth === this.windowWidth) {
+        return;
+      }
+      this.windowWidth = window.innerWidth;
+      // Before the first restore the opening render already uses the current width.
+      if (this.restored) {
+        this.redrawVisiblePages();
+      }
+    }, 150);
+  };
 
   onScroll = (): void => {
     if (!this.restored) {
@@ -190,13 +216,18 @@ export class PdfView implements OnInit, OnDestroy {
     if (pdf === null) {
       return;
     }
+    // The pages around the current one, plus every page on screen: a narrow column can
+    // fit more pages in the window than the current one and its neighbours.
+    const centres = [page, ...this.pagesOnScreen()];
     const wanted = new Set<number>();
-    for (const n of [page - NEARBY, page, page + NEARBY]) {
-      if (n >= 1 && n <= pdf.numPages) {
-        wanted.add(n);
+    for (const centre of centres) {
+      for (const n of [centre - NEARBY, centre, centre + NEARBY]) {
+        if (n >= 1 && n <= pdf.numPages) {
+          wanted.add(n);
+        }
       }
     }
-    for (const n of Array.from(this.rendered)) {
+    for (const n of Array.from(this.rendered.keys())) {
       if (!wanted.has(n)) {
         this.releasePage(n);
       }
@@ -213,13 +244,26 @@ export class PdfView implements OnInit, OnDestroy {
     if (this.destroyed || pdf === null) {
       return;
     }
-    const page = this.currentPage();
-    for (const n of [page - NEARBY, page, page + NEARBY]) {
-      if (n >= 1 && n <= pdf.numPages) {
-        this.releasePage(n);
-      }
+    // New page heights move a different page under the top bar without a scroll event.
+    this.onScroll();
+    for (const n of Array.from(this.rendered.keys())) {
+      this.releasePage(n);
     }
-    this.updateWindow(page);
+    this.updateWindow(this.currentPage());
+  }
+
+  private pagesOnScreen(): number[] {
+    const pages = Array.from(
+      this.host.nativeElement.querySelectorAll('.pdf__page'),
+    ) as HTMLElement[];
+    // A page wholly behind the top bar is not on screen, as in onScroll.
+    const cutoff = this.barsHidden() ? 0 : 64;
+    return pages
+      .filter((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.height > 0 && rect.bottom > cutoff && rect.top < window.innerHeight;
+      })
+      .map((element) => Number(element.getAttribute('data-page')));
   }
 
   private async renderPage(pageNumber: number): Promise<void> {
@@ -227,15 +271,18 @@ export class PdfView implements OnInit, OnDestroy {
       return;
     }
     const pdf = this.pdf;
-    this.rendered.add(pageNumber);
+    const entry: { task: RenderTask | null } = { task: null };
+    this.rendered.set(pageNumber, entry);
     try {
       const page = await pdf.getPage(pageNumber);
-      if (this.destroyed) {
+      if (this.destroyed || this.rendered.get(pageNumber) !== entry) {
         return;
       }
       const base = page.getViewport({ scale: 1 });
       const canvas = this.canvasFor(pageNumber);
       if (canvas === null) {
+        // No placeholder yet: forget the page so the next window update draws it.
+        this.rendered.delete(pageNumber);
         return;
       }
       const element = canvas.closest('.pdf__page') as HTMLElement | null;
@@ -244,13 +291,17 @@ export class PdfView implements OnInit, OnDestroy {
       const viewport = page.getViewport({ scale });
       canvas.width = viewport.width;
       canvas.height = viewport.height;
-      await page.render({ canvas, viewport }).promise;
+      entry.task = page.render({ canvas, viewport });
+      await entry.task.promise;
     } catch {
-      this.rendered.delete(pageNumber);
+      if (this.rendered.get(pageNumber) === entry) {
+        this.rendered.delete(pageNumber);
+      }
     }
   }
 
   private releasePage(pageNumber: number): void {
+    this.rendered.get(pageNumber)?.task?.cancel();
     const canvas = this.canvasFor(pageNumber);
     if (canvas !== null) {
       canvas.width = 0;
