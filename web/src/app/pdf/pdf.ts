@@ -9,6 +9,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -81,7 +82,8 @@ export class PdfView implements OnInit, OnDestroy {
     // the visible window at the new size instead.
     effect(() => {
       this.settings.columnWidth();
-      this.redrawVisiblePages();
+      // Only the width is a dependency: the redraw reads the page and the bars too.
+      untracked(() => this.redrawVisiblePages());
     });
   }
 
@@ -128,9 +130,12 @@ export class PdfView implements OnInit, OnDestroy {
   onResize = (): void => {
     clearTimeout(this.resizeTimer);
     this.resizeTimer = setTimeout(() => {
+      if (window.innerWidth === this.windowWidth) {
+        return;
+      }
+      this.windowWidth = window.innerWidth;
       // Before the first restore the opening render already uses the current width.
-      if (this.restored && window.innerWidth !== this.windowWidth) {
-        this.windowWidth = window.innerWidth;
+      if (this.restored) {
         this.redrawVisiblePages();
       }
     }, 150);

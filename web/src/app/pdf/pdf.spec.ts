@@ -769,6 +769,57 @@ describe('PdfView', () => {
     controller.verify();
   });
 
+  it('a resize while opening is remembered, so resizing back afterwards redraws', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const first = deferred<unknown>();
+    getPage.mockImplementationOnce(() => first.promise as never);
+    const fixture = TestBed.createComponent(PdfView);
+    fixture.detectChanges();
+    controller.expectOne({ method: 'GET', url: '/api/documents/d1' }).flush(doc());
+    fixture.detectChanges();
+    controller.expectOne({ method: 'GET', url: '/api/documents/d1/progress' }).flush(progress());
+    await fixture.whenStable();
+
+    const width = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: width + 200, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    first.resolve({
+      getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+      render,
+    });
+    await settle(fixture);
+    await settle(fixture);
+    render.mockClear();
+
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle(fixture);
+
+    expect(render).toHaveBeenCalledTimes(2);
+    controller.verify();
+  });
+
+  it('after a column width change, showing or hiding the bars does not redraw', async () => {
+    localStorage.clear();
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openPdfView({});
+    TestBed.inject(SettingsStore).set('columnWidth', 60);
+    await settle(fixture);
+    render.mockClear();
+
+    fixture.componentInstance.toggleBars();
+    await settle(fixture);
+    fixture.componentInstance.toggleBars();
+    await settle(fixture);
+
+    expect(render).not.toHaveBeenCalled();
+    TestBed.inject(SettingsStore).set('columnWidth', 100);
+    controller.verify();
+  });
+
   it('every page on screen is drawn, even when a narrow column fits more than the window', async () => {
     localStorage.clear();
     const controller = TestBed.inject(HttpTestingController);
