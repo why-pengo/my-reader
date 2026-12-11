@@ -55,7 +55,7 @@ def _normalize(text: str) -> str:
     text = text.lower()
     text = text.replace("\u2018", "'").replace("\u2019", "'")
     text = text.replace("\u201c", '"').replace("\u201d", '"')
-    text = re.sub(r"[^a-z0-9]+", " ", text)
+    text = re.sub(r"[\W_]+", " ", text)
     return text.strip()
 
 
@@ -63,18 +63,33 @@ def _headings(markdown: str) -> list[tuple[int, str, int]]:
     """Return (depth, title, index) for each ATX heading, skipping fenced code blocks."""
     result: list[tuple[int, str, int]] = []
     in_fence = False
+    fence_char: str | None = None
+    fence_len = 0
     index = 0
     for line in markdown.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            in_fence = not in_fence
-        elif not in_fence:
-            m = re.match(r"^(#{1,6})\s+(.*?)\s*#*\s*$", stripped)
-            if m:
-                depth = len(m.group(1))
-                title = m.group(2)
-                result.append((depth, title, index))
-                index += 1
+        if not in_fence:
+            m_open = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+            if m_open:
+                fence_char = m_open.group(1)[0]
+                fence_len = len(m_open.group(1))
+                in_fence = True
+            else:
+                m = re.match(r"^( {0,3})(#{1,6})(?:[ \t]+(.*))?[ \t]*$", line)
+                if m:
+                    depth = len(m.group(2))
+                    title = m.group(3) or ""
+                    title = re.sub(r"[ \t]+#+\s*$", "", title).strip()
+                    result.append((depth, title, index))
+                    index += 1
+        else:
+            m_close = re.match(r"^ {0,3}(`{3,}|~{3,})[ \t]*$", line)
+            if m_close:
+                close_char = m_close.group(1)[0]
+                close_len = len(m_close.group(1))
+                if close_char == fence_char and close_len >= fence_len:
+                    in_fence = False
+                    fence_char = None
+                    fence_len = 0
     return result
 
 
