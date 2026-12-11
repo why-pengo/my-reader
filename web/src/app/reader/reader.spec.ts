@@ -584,6 +584,71 @@ describe('Reader', () => {
     controller.verify();
   });
 
+  it('the sheet lists only entries with a heading, in order, level 2 indented', async () => {
+    const fixture = await openDoc({
+      markdown: CHAPTERED_MARKDOWN,
+      contents: [
+        { title: 'Cover', level: 1, page: 1, heading: null },
+        { title: 'One', level: 1, page: 2, heading: 0 },
+        { title: 'sub', level: 2, page: 2, heading: 1 },
+      ],
+    });
+    (fixture.nativeElement.querySelector('button.reader__contents') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const buttons = els(
+      fixture.nativeElement.querySelectorAll('button.contents-sheet__entry'),
+    ) as HTMLButtonElement[];
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['One', 'sub']);
+    expect(buttons[1].classList.contains('contents-sheet__entry--level-2')).toBe(true);
+
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('a Setext heading is not counted, as the contents endpoint does not count it', async () => {
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+    const controller = TestBed.inject(HttpTestingController);
+    // Blocks: Preface (Setext, 0), text (1), # Chapter (2), body (3). The endpoint's heading 0
+    // is `# Chapter`, the first ATX heading.
+    const fixture = await openDoc({
+      markdown: 'Preface\n=======\n\ntext\n\n# Chapter\n\nbody\n',
+      contents: [{ title: 'Chapter', level: 1, page: 1, heading: 0 }],
+    });
+    (fixture.nativeElement.querySelector('button.reader__contents') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('button.contents-sheet__entry') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect((scrolled[0] as HTMLElement).getAttribute('data-p')).toBe('2');
+    controller.expectOne(PUT_PROGRESS).flush(null, { status: 204, statusText: 'No Content' });
+    controller.verify();
+  });
+
+  it('choosing an entry gives focus back to the Contents button', async () => {
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = await openDoc({
+      markdown: CHAPTERED_MARKDOWN,
+      contents: [{ title: 'Two', level: 1, page: 2, heading: 2 }],
+    });
+    const contentsBtn = fixture.nativeElement.querySelector(
+      'button.reader__contents',
+    ) as HTMLButtonElement;
+    contentsBtn.click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('button.contents-sheet__entry') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.activeElement).toBe(contentsBtn);
+    controller.expectOne(PUT_PROGRESS).flush(null, { status: 204, statusText: 'No Content' });
+    controller.verify();
+  });
+
   it('Done closes the sheet without moving', async () => {
     const scrolled: Element[] = [];
     Element.prototype.scrollIntoView = vi.fn();

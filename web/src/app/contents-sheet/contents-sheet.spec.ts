@@ -20,13 +20,10 @@ describe('ContentsSheet', () => {
     return fixture;
   }
 
-  it('the sheet lists only entries with a heading, in order, level 2 indented', () => {
+  it('the sheet lists the entries it is given, in order, level 2 indented', () => {
+    // The sheet lists what the view passes: the PDF view (#48) lists bookmarks with no heading.
     const fixture = createSheet(
-      [
-        entry({ title: 'One', heading: 0 }),
-        entry({ title: 'Intro', heading: null }),
-        entry({ title: 'sub', level: 2, heading: 1 }),
-      ],
+      [entry({ title: 'One', heading: 0 }), entry({ title: 'sub', level: 2, heading: null, page: 3 })],
       -1,
     );
     const el = fixture.nativeElement as HTMLElement;
@@ -39,7 +36,7 @@ describe('ContentsSheet', () => {
       sheet!.querySelector('h2.contents-sheet__heading')?.textContent?.trim(),
     ).toBe('Contents');
 
-    // Only the entries with a heading are listed, in input order.
+    // Every entry given is listed, in input order.
     const buttons = Array.from(el.querySelectorAll('button.contents-sheet__entry'));
     expect(buttons).toHaveLength(2);
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(['One', 'sub']);

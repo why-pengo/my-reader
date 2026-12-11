@@ -1,7 +1,6 @@
 import {
   afterNextRender,
   Component,
-  computed,
   ElementRef,
   inject,
   Injector,
@@ -25,15 +24,13 @@ import type { ContentsEntry } from '../documents';
 export class ContentsSheet {
   private readonly host = inject(ElementRef<HTMLElement>);
 
-  /** The entries; only those with a heading are listed. */
+  /** The entries to list. Each view picks its own: the text view those with a heading. */
   readonly entries = input.required<ContentsEntry[]>();
-  /** Position of the current entry among the listed ones, or -1 for none. */
+  /** Position of the current entry in `entries`, or -1 for none. */
   readonly current = input.required<number>();
 
   readonly choose = output<ContentsEntry>();
   readonly done = output<void>();
-
-  readonly listed = computed(() => this.entries().filter((entry) => entry.heading !== null));
 
   constructor() {
     const injector = inject(Injector);

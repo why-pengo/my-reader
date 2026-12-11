@@ -290,7 +290,7 @@ export class Reader implements OnInit, OnDestroy {
   /** Jump to the chosen entry's heading block and save progress there. */
   chooseEntry(entry: ContentsEntry): void {
     const block = this.listed().find((item) => item.entry === entry)?.block;
-    this.contentsOpen.set(false);
+    this.closeContents();
     if (block === undefined) {
       return;
     }

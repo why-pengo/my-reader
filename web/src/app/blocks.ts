@@ -8,7 +8,10 @@ export interface RenderedBlock {
 export interface RenderedDocument {
   blocks: RenderedBlock[];
   chapterStarts: number[];
-  /** Block index of every heading, in order: the contents endpoint's `heading` indexes this. */
+  /**
+   * Block index of every ATX (`#`) heading, in order: the contents endpoint's `heading` indexes
+   * this. Setext headings (underlined with `=` or `-`) are left out, as the endpoint leaves them out.
+   */
   headingBlocks: number[];
 }
 
@@ -36,7 +39,9 @@ export function renderDocument(markdown: string, documentId: string): RenderedDo
             ? [index]
             : [],
         );
-  const headingBlocks = tokens.flatMap((token, index) => (token.type === 'heading' ? [index] : []));
+  const headingBlocks = tokens.flatMap((token, index) =>
+    token.type === 'heading' && /^ {0,3}#/.test(token.raw) ? [index] : [],
+  );
   return { blocks, chapterStarts, headingBlocks };
 }
 
