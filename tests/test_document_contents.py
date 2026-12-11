@@ -232,3 +232,42 @@ def test_contents_returns_409_when_not_ready_and_404_for_unknown_id(client):
 
     unknown = client.get("/api/documents/does-not-exist/contents")
     assert unknown.status_code == 404
+
+
+def test_unicode_letters_and_digits_are_kept_when_matching_headings(client, data_dir):
+    pdf_bytes = pdf_with_outline(1, [("第二章", 1, 0)])
+    book_md = "# 第一章\n\n# 第二章\n"
+    doc_id = ready_pdf(client, data_dir, pdf_bytes, book_md)
+
+    response = client.get(f"/api/documents/{doc_id}/contents")
+    assert response.status_code == 200
+    entries = response.json()
+    assert len(entries) == 1
+    assert entries[0] == {"title": "第二章", "level": 1, "page": 1, "heading": 1}
+
+
+def test_fence_closes_only_on_matching_character_and_length(client):
+    book_md = "# Top\n\n````text\n```\n# Inside\n````\n\n## Real\n"
+    doc_id = upload(client, "notes.md", book_md.encode(), content_type="text/markdown").json()["id"]
+
+    response = client.get(f"/api/documents/{doc_id}/contents")
+    assert response.status_code == 200
+    entries = response.json()
+    assert entries == [
+        {"title": "Top", "level": 1, "page": None, "heading": 0},
+        {"title": "Real", "level": 2, "page": None, "heading": 1},
+    ]
+
+
+def test_atx_headings_allow_three_spaces_bare_hash_and_keep_hash_in_title(client):
+    book_md = "   # Indented Three\n\n    # Indented Four\n\n#\n\n## C#\n"
+    doc_id = upload(client, "notes.md", book_md.encode(), content_type="text/markdown").json()["id"]
+
+    response = client.get(f"/api/documents/{doc_id}/contents")
+    assert response.status_code == 200
+    entries = response.json()
+    assert entries == [
+        {"title": "Indented Three", "level": 1, "page": None, "heading": 0},
+        {"title": "", "level": 1, "page": None, "heading": 1},
+        {"title": "C#", "level": 2, "page": None, "heading": 2},
+    ]
