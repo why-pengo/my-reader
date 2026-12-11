@@ -270,6 +270,7 @@ body {
 
 .reader__back,
 .reader__pdf,
+.reader__contents,
 .reader__aa,
 .pdf__back,
 .pdf__text,
@@ -397,6 +398,76 @@ body {
 
 // Reader settings sheet (docs/design.md): a bottom sheet over the reader; it stays
 // put while the text scrolls and every control is at least 44px square.
+.contents-sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 85vh;
+  padding: 20px 16px 24px;
+  font-size: 14px;
+  line-height: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
+  background: var(--color-bar);
+  border-radius: 20px 20px 0 0;
+  font-family: system-ui, sans-serif;
+  color: var(--color-fg);
+}
+
+.contents-sheet__heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.contents-sheet__list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.contents-sheet__entry {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  color: var(--color-fg);
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.contents-sheet__entry--level-2 {
+  padding-left: 40px;
+}
+
+.contents-sheet__entry--current {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.contents-sheet__done {
+  align-self: flex-start;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 24px;
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border: none;
+  border-radius: 22px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .settings-sheet {
   position: fixed;
   right: 0;

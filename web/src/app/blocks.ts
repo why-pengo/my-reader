@@ -8,6 +8,8 @@ export interface RenderedBlock {
 export interface RenderedDocument {
   blocks: RenderedBlock[];
   chapterStarts: number[];
+  /** Block index of every heading, in order: the contents endpoint's `heading` indexes this. */
+  headingBlocks: number[];
 }
 
 const IMAGE_SOURCE_RE = /src="(\.\/)?images\//g;
@@ -34,7 +36,8 @@ export function renderDocument(markdown: string, documentId: string): RenderedDo
             ? [index]
             : [],
         );
-  return { blocks, chapterStarts };
+  const headingBlocks = tokens.flatMap((token, index) => (token.type === 'heading' ? [index] : []));
+  return { blocks, chapterStarts, headingBlocks };
 }
 
 export function blockCount(markdown: string): number {

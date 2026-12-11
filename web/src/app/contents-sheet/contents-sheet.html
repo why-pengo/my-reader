@@ -1,0 +1,18 @@
+<section class="contents-sheet" role="dialog" aria-label="Contents">
+  <h2 class="contents-sheet__heading">Contents</h2>
+  <div class="contents-sheet__list">
+    @for (entry of listed(); track $index) {
+      <button
+        type="button"
+        class="contents-sheet__entry"
+        [class.contents-sheet__entry--level-2]="entry.level === 2"
+        [class.contents-sheet__entry--current]="$index === current()"
+        [attr.aria-current]="$index === current() ? 'true' : null"
+        (click)="choose.emit(entry)"
+      >
+        {{ entry.title }}
+      </button>
+    }
+  </div>
+  <button type="button" class="contents-sheet__done" (click)="done.emit()">Done</button>
+</section>

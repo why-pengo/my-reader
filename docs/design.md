@@ -40,12 +40,19 @@ Four dark palettes, **Charcoal** the default. Each is a set of CSS custom proper
 ## Reader
 
 - **Top bar**, 64px, `--color-bar` with a 1px `--color-line` bottom border: back to the library,
-  the document title (muted, ellipsis), a `PDF` link (PDF documents only), and an `Aa` button.
+  the document title (muted, ellipsis), a `PDF` link (PDF documents only), a `Contents` button and
+  an `Aa` button.
 - **Bottom bar**, 56px: `Chapter N of M`, a 4px progress track with the accent fill, and the
-  percentage read. N counts headings at the document's top heading level up to the current
-  paragraph; M is their total. Percentage = `round(100 × current index ÷ last index)`, with
+  percentage read. M is the number of contents entries that start at a heading, and N the
+  position of the current one: the last entry whose heading is at or before the current
+  paragraph. A document with no such entries counts headings at its top heading level instead. Percentage = `round(100 × current index ÷ last index)`, with
   zero-based indexes; a document with one block shows 100%.
-- **Tapping the page** hides both bars; tapping again shows them. The sheet keeps them shown.
+- **Tapping the page** hides both bars; tapping again shows them. An open sheet keeps them shown.
+- **Contents sheet** (`Contents`): a bottom sheet like the settings sheet, headed `Contents`,
+  with one button per entry that starts at a heading (level 2 indented 24px) and a `Done`
+  button. The current entry is in the accent colour with `aria-current="true"`. Choosing an
+  entry closes the sheet, scrolls its heading to the top under the bar and saves progress
+  there; `Done` closes it without moving. The PDF view uses the same sheet (#48).
 - **Settings sheet** (`Aa`): a bottom sheet, 20px top corners, with the five settings as sliders
   (label, slider, value with unit) and one button per palette; the current palette has a 2px
   accent ring. A `Done` button closes it.
