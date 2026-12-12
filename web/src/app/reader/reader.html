@@ -6,6 +6,9 @@
       @if (kind() === 'pdf') {
         <a class="reader__pdf" [routerLink]="['/read', id, 'pdf']">PDF</a>
       }
+      <button #contentsButton class="reader__contents" type="button" (click)="openContents()">
+        Contents
+      </button>
       <button #aaButton class="reader__aa" type="button" (click)="openSheet()">Aa</button>
     </header>
   }
@@ -34,5 +37,13 @@
 
   @if (sheetOpen()) {
     <app-settings-sheet (done)="closeSheet()" />
+  }
+  @if (contentsOpen()) {
+    <app-contents-sheet
+      [entries]="listedEntries()"
+      [current]="currentEntry()"
+      (choose)="chooseEntry($event)"
+      (done)="closeContents()"
+    />
   }
 </article>

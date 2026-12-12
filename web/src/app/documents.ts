@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { forkJoin } from 'rxjs';
+import { Observable, forkJoin } from 'rxjs';
 import { Injectable, inject, signal } from '@angular/core';
 import { blockCount } from './blocks';
 
@@ -20,6 +20,15 @@ export interface Progress {
   read_status: 'unread' | 'reading' | 'finished';
   view: string;
   updated_at: string;
+}
+
+/** One chapter entry from `GET /api/documents/{id}/contents` (#46). */
+export interface ContentsEntry {
+  title: string;
+  level: number;
+  page: number | null;
+  /** 0-based index among book.md's headings, or null when no heading matched. */
+  heading: number | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -150,6 +159,10 @@ export class DocumentsService {
         }
       },
     });
+  }
+
+  contents(id: string): Observable<ContentsEntry[]> {
+    return this.http.get<ContentsEntry[]>(`/api/documents/${id}/contents`);
   }
 
   remove(doc: Document): void {

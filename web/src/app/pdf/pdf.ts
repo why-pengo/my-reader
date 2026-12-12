@@ -16,8 +16,9 @@ import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
-import { Document, Progress } from '../documents';
+import { ContentsEntry, Document, DocumentsService, Progress } from '../documents';
 import { SettingsStore } from '../settings';
+import { ContentsSheet } from '../contents-sheet/contents-sheet';
 import { SettingsSheet } from '../settings-sheet/settings-sheet';
 
 // Pages kept drawn around the current one on each side; distant canvases are released.
@@ -27,7 +28,7 @@ const NEARBY = 1;
 @Component({
   selector: 'app-pdf',
   standalone: true,
-  imports: [RouterLink, SettingsSheet],
+  imports: [RouterLink, ContentsSheet, SettingsSheet],
   templateUrl: './pdf.html',
 })
 export class PdfView implements OnInit, OnDestroy {
@@ -37,12 +38,16 @@ export class PdfView implements OnInit, OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
   private readonly settings = inject(SettingsStore);
+  private readonly documents = inject(DocumentsService);
 
   readonly id = this.route.snapshot.paramMap.get('id') ?? '';
 
   readonly aaButton = viewChild<ElementRef<HTMLButtonElement>>('aaButton');
+  readonly contentsButton = viewChild<ElementRef<HTMLButtonElement>>('contentsButton');
   readonly barsHidden = signal(false);
   readonly sheetOpen = signal(false);
+  readonly contentsOpen = signal(false);
+  readonly contents = signal<ContentsEntry[]>([]);
   readonly title = computed(() => this.doc()?.title ?? '');
   readonly conversionFailed = computed(() => this.doc()?.status === 'failed');
   readonly percent = computed(() => {
@@ -51,6 +56,19 @@ export class PdfView implements OnInit, OnDestroy {
       return 100;
     }
     return Math.round((100 * (this.currentPage() - 1)) / (total - 1));
+  });
+  /** Entries that name a page, in the order the endpoint returned them (#48). */
+  readonly listedEntries = computed(() => this.contents().filter((entry) => entry.page !== null));
+  /** Position of the last listed entry at or before the current page; -1 before the first. */
+  readonly currentEntry = computed(() => {
+    const page = this.currentPage();
+    let current = -1;
+    this.listedEntries().forEach((entry, position) => {
+      if (entry.page !== null && entry.page <= page) {
+        current = position;
+      }
+    });
+    return current;
   });
 
   readonly doc = signal<Document | null>(null);
@@ -107,6 +125,14 @@ export class PdfView implements OnInit, OnDestroy {
           this.paragraphIndex = progress.paragraph_index;
           this.readStatus = progress.read_status;
           this.currentPage.set(Math.max(1, progress.pdf_page));
+          this.documents.contents(this.id).subscribe({
+            next: (entries) => {
+              if (!this.destroyed) {
+                this.contents.set(entries);
+              }
+            },
+            error: () => undefined,
+          });
           this.load();
         });
       },
@@ -348,7 +374,9 @@ export class PdfView implements OnInit, OnDestroy {
   }
 
   toggleBars(): void {
-    if (this.sheetOpen()) {
+    // The sheet keeps the bars shown (docs/design.md, Reader): a tap above the
+    // open sheet must not hide them.
+    if (this.sheetOpen() || this.contentsOpen()) {
       return;
     }
     this.barsHidden.update((hidden) => !hidden);
@@ -360,11 +388,37 @@ export class PdfView implements OnInit, OnDestroy {
   }
 
   openSheet(): void {
+    this.contentsOpen.set(false);
     this.sheetOpen.set(true);
   }
 
   closeSheet(): void {
     this.sheetOpen.set(false);
     afterNextRender(() => this.aaButton()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  openContents(): void {
+    this.sheetOpen.set(false);
+    this.contentsOpen.set(true);
+  }
+
+  closeContents(): void {
+    this.contentsOpen.set(false);
+    afterNextRender(() => this.contentsButton()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  /** Jump to the chosen entry's page and save progress there. */
+  chooseEntry(entry: ContentsEntry): void {
+    const page = this.listedEntries().find((item) => item === entry)?.page ?? null;
+    this.closeContents();
+    if (page === null) {
+      return;
+    }
+    this.currentPage.set(page);
+    // Scroll first: updateWindow measures the pages on screen, and the destination
+    // viewport is the one that must be drawn.
+    this.scrollTo(page);
+    this.updateWindow(page);
+    this.queueSave(page);
   }
 }
