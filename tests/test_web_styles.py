@@ -287,3 +287,9 @@ def test_every_control_in_the_contents_sheet_and_the_reader_contents_button_is_a
     for selector in (".reader__contents", ".contents-sheet__entry", ".contents-sheet__done"):
         _assert_declares(selector, min_width="44px", min_height="44px")
     assert "reader__contents" in READER_TEMPLATE
+
+
+def test_the_pdf_view_contents_button_is_at_least_44_by_44px():
+    template = (WEB / "app" / "pdf" / "pdf.html").read_text()
+    _assert_declares(".pdf__contents", min_width="44px", min_height="44px")
+    assert "pdf__contents" in template
