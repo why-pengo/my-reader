@@ -325,6 +325,8 @@ describe('PdfView', () => {
       controller
         .expectOne({ method: 'GET', url: '/api/documents/d1/progress' })
         .flush(progress({ pdf_page: 3 }));
+      const pendingContents = controller.match({ method: 'GET', url: '/api/documents/d1/contents' });
+      for (const request of pendingContents) request.flush([]);
 
       // Page 1's viewport has not resolved: nothing is restored and scrolls are ignored.
       expect(scrolled).toHaveLength(0);
@@ -757,6 +759,8 @@ describe('PdfView', () => {
     controller.expectOne({ method: 'GET', url: '/api/documents/d1' }).flush(doc());
     fixture.detectChanges();
     controller.expectOne({ method: 'GET', url: '/api/documents/d1/progress' }).flush(progress());
+    const pendingContents = controller.match({ method: 'GET', url: '/api/documents/d1/contents' });
+    for (const request of pendingContents) request.flush([]);
     await fixture.whenStable();
 
     await changeWindowWidth(fixture);
@@ -785,6 +789,8 @@ describe('PdfView', () => {
     controller.expectOne({ method: 'GET', url: '/api/documents/d1' }).flush(doc());
     fixture.detectChanges();
     controller.expectOne({ method: 'GET', url: '/api/documents/d1/progress' }).flush(progress());
+    const pendingContents = controller.match({ method: 'GET', url: '/api/documents/d1/contents' });
+    for (const request of pendingContents) request.flush([]);
     await fixture.whenStable();
 
     const width = window.innerWidth;
