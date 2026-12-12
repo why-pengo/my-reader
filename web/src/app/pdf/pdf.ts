@@ -374,7 +374,9 @@ export class PdfView implements OnInit, OnDestroy {
   }
 
   toggleBars(): void {
-    if (this.sheetOpen()) {
+    // The sheet keeps the bars shown (docs/design.md, Reader): a tap above the
+    // open sheet must not hide them.
+    if (this.sheetOpen() || this.contentsOpen()) {
       return;
     }
     this.barsHidden.update((hidden) => !hidden);
@@ -413,8 +415,10 @@ export class PdfView implements OnInit, OnDestroy {
       return;
     }
     this.currentPage.set(page);
-    this.updateWindow(page);
+    // Scroll first: updateWindow measures the pages on screen, and the destination
+    // viewport is the one that must be drawn.
     this.scrollTo(page);
+    this.updateWindow(page);
     this.queueSave(page);
   }
 }
