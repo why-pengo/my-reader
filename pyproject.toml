@@ -8,6 +8,7 @@ dependencies = [
     "uvicorn[standard]>=0.38",
     "python-multipart>=0.0.20",
     "pypdf>=5",
+    "markdown-it-py>=4",
 ]
 
 [project.optional-dependencies]

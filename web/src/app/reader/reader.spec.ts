@@ -605,16 +605,19 @@ describe('Reader', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
-  it('a Setext heading is not counted, as the contents endpoint does not count it', async () => {
+  it.each([
+    ['Preface\n=======', 'a Setext heading'],
+    ['#tag\n====', 'a Setext heading whose text starts with a hash'],
+  ])('%j is not counted, as the contents endpoint does not count %s', async (setext) => {
     const scrolled: Element[] = [];
     vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
       scrolled.push(this);
     });
     const controller = TestBed.inject(HttpTestingController);
-    // Blocks: Preface (Setext, 0), text (1), # Chapter (2), body (3). The endpoint's heading 0
+    // Blocks: the Setext heading (0), text (1), # Chapter (2), body (3). The endpoint's heading 0
     // is `# Chapter`, the first ATX heading.
     const fixture = await openDoc({
-      markdown: 'Preface\n=======\n\ntext\n\n# Chapter\n\nbody\n',
+      markdown: `${setext}\n\ntext\n\n# Chapter\n\nbody\n`,
       contents: [{ title: 'Chapter', level: 1, page: 1, heading: 0 }],
     });
     (fixture.nativeElement.querySelector('button.reader__contents') as HTMLButtonElement).click();
