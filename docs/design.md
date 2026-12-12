@@ -77,5 +77,9 @@ Four dark palettes, **Charcoal** the default. Each is a set of CSS custom proper
 
 Same bars and tap behaviour as the reader. The top bar's `PDF` link becomes `Text` (back to
 the reader; hidden when the conversion failed); the bottom bar shows
-`Page N of M`, the track and the percentage. Pages are drawn on `--color-bg` with
+`Page N of M`, the track and the percentage. The top bar has a `Contents` button before
+`Aa`; it opens the same contents sheet, listing only the entries that have a page. Choosing
+one closes the sheet, scrolls its page to the top under the bar and saves progress there;
+the last listed entry at or before the current page is the current one, in the accent
+colour with `aria-current="true"`. Pages are drawn on `--color-bg` with
 `filter: invert(1) hue-rotate(180deg)`.
