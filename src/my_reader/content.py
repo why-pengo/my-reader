@@ -7,6 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
+from markdown_it import MarkdownIt
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
@@ -14,6 +15,9 @@ from my_reader.config import data_dir
 from my_reader.db import connect
 
 router = APIRouter(prefix="/api/documents", tags=["content"])
+
+# Blocks only: headings need no inline parsing, and a book is long.
+_MARKDOWN = MarkdownIt("commonmark").disable("inline")
 
 
 class ProgressIn(BaseModel):
@@ -60,37 +64,18 @@ def _normalize(text: str) -> str:
 
 
 def _headings(markdown: str) -> list[tuple[int, str, int]]:
-    """Return (depth, title, index) for each ATX heading, skipping fenced code blocks."""
-    result: list[tuple[int, str, int]] = []
-    in_fence = False
-    fence_char: str | None = None
-    fence_len = 0
-    index = 0
-    for line in markdown.splitlines():
-        if not in_fence:
-            m_open = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
-            if m_open:
-                fence_char = m_open.group(1)[0]
-                fence_len = len(m_open.group(1))
-                in_fence = True
-            else:
-                m = re.match(r"^( {0,3})(#{1,6})(?:[ \t]+(.*))?[ \t]*$", line)
-                if m:
-                    depth = len(m.group(2))
-                    title = m.group(3) or ""
-                    title = re.sub(r"[ \t]+#+\s*$", "", title).strip()
-                    result.append((depth, title, index))
-                    index += 1
-        else:
-            m_close = re.match(r"^ {0,3}(`{3,}|~{3,})[ \t]*$", line)
-            if m_close:
-                close_char = m_close.group(1)[0]
-                close_len = len(m_close.group(1))
-                if close_char == fence_char and close_len >= fence_len:
-                    in_fence = False
-                    fence_char = None
-                    fence_len = 0
-    return result
+    """Return (depth, title, index) for each top-level ATX heading.
+
+    The index must match `headingBlocks` in web/src/app/blocks.ts, so headings inside HTML
+    blocks, code and lists are left out, as are Setext headings.
+    """
+    tokens = _MARKDOWN.parse(markdown)
+    atx = [
+        (int(token.tag[1]), inline.content)
+        for token, inline in zip(tokens, tokens[1:])
+        if token.type == "heading_open" and token.level == 0 and token.markup.startswith("#")
+    ]
+    return [(depth, title, index) for index, (depth, title) in enumerate(atx)]
 
 
 def _heading_entries(headings: list[tuple[int, str, int]]) -> list[ContentEntry]:

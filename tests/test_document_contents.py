@@ -177,6 +177,18 @@ def test_hash_line_inside_fenced_code_block_is_not_a_heading(client):
     assert entries[1] == {"title": "Second", "level": 2, "page": None, "heading": 1}
 
 
+def test_hash_lines_inside_html_blocks_and_list_items_are_not_headings(client):
+    book_md = (
+        "<!--\n# Hidden\n-->\n\n# Visible\n\n"
+        "<div>\n# In a div\n</div>\n\n- item\n\n  # In a list\n\n## Second\n"
+    )
+    doc_id = upload(client, "notes.md", book_md.encode(), content_type="text/markdown").json()["id"]
+
+    response = client.get(f"/api/documents/{doc_id}/contents")
+    assert response.status_code == 200
+    assert [(e["title"], e["heading"]) for e in response.json()] == [("Visible", 0), ("Second", 1)]
+
+
 def test_markdown_document_returns_headings_at_two_smallest_depths_with_null_pages(client):
     book_md = "# A\n\n### B\n\n### C\n\n##### D\n"
     doc_id = upload(client, "notes.md", book_md.encode(), content_type="text/markdown").json()["id"]

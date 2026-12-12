@@ -40,7 +40,7 @@ export function renderDocument(markdown: string, documentId: string): RenderedDo
             : [],
         );
   const headingBlocks = tokens.flatMap((token, index) =>
-    token.type === 'heading' && /^ {0,3}#/.test(token.raw) ? [index] : [],
+    token.type === 'heading' && /^ {0,3}#{1,6}(?:\s|$)/.test(token.raw) ? [index] : [],
   );
   return { blocks, chapterStarts, headingBlocks };
 }
