@@ -1009,4 +1009,91 @@ describe('PdfView', () => {
 
     TestBed.inject(HttpTestingController).verify();
   });
+
+  it('choosing an entry draws the pages on screen at the destination, not the old viewport', async () => {
+    const controller = TestBed.inject(HttpTestingController);
+    getDocument.mockReturnValueOnce({
+      promise: Promise.resolve({ numPages: 9, getPage }),
+      destroy,
+    });
+    const fixture = await openPdfView({
+      contents: [
+        { title: 'One', level: 1, page: 1, heading: 0 },
+        { title: 'Seven', level: 1, page: 7, heading: 1 },
+      ],
+    });
+
+    // The sheet is opened while page 1 fills the screen.
+    stubPageRects(fixture, { 1: 300 });
+    render.mockClear();
+
+    // Installed after the open: the opening restore scroll must not hit it. The stub
+    // moves the viewport when the jump lands, so a viewport measured before the scroll
+    // still sees page 1.
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      stubPageRects(fixture, { 7: 300, 8: 600, 9: 760 });
+    });
+
+    const contents = fixture.nativeElement.querySelector('button.pdf__contents') as HTMLButtonElement;
+    expect(contents).not.toBeNull();
+    contents.click();
+    fixture.detectChanges();
+
+    const seven = els(fixture.nativeElement.querySelectorAll('button.contents-sheet__entry')).find(
+      (button) => button.textContent?.trim() === 'Seven',
+    ) as HTMLButtonElement;
+    expect(seven).toBeDefined();
+    seven.click();
+    fixture.detectChanges();
+    await settle(fixture);
+
+    // The destination viewport is fully drawn: page 7 with its neighbours and the pages
+    // now on screen below it. Page 9 must not stay a 0x0 placeholder.
+    const canvases = els(
+      fixture.nativeElement.querySelectorAll('canvas.pdf__canvas') as NodeListOf<HTMLCanvasElement>,
+    );
+    expect(canvases).toHaveLength(9);
+    expect(canvases[5].width).toBe(600);
+    expect(canvases[6].width).toBe(600);
+    expect(canvases[7].width).toBe(600);
+    expect(canvases[8].width).toBe(600);
+
+    controller.match(PUT_PROGRESS).forEach((request) =>
+      request.flush(null, { status: 204, statusText: 'No Content' }),
+    );
+    controller.verify();
+  });
+
+  it('an open contents sheet keeps the bars shown when the page is tapped', async () => {
+    const fixture = await openPdfView({
+      contents: [{ title: 'One', level: 1, page: 1, heading: 0 }],
+    });
+
+    const contents = fixture.nativeElement.querySelector('button.pdf__contents') as HTMLButtonElement;
+    expect(contents).not.toBeNull();
+    contents.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('section.contents-sheet')).not.toBeNull();
+
+    // Tapping the pages while the sheet is open must not hide the bars.
+    const pages = fixture.nativeElement.querySelector('main.pdf__pages') as HTMLElement;
+    pages.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('header.pdf__top')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('footer.pdf__bottom')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('section.contents-sheet')).not.toBeNull();
+
+    const done = fixture.nativeElement.querySelector(
+      'button.contents-sheet__done',
+    ) as HTMLButtonElement;
+    expect(done).not.toBeNull();
+    done.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('section.contents-sheet')).toBeNull();
+    // Focus returns to the Contents button, which is still on screen.
+    expect(document.activeElement).toBe(contents);
+
+    TestBed.inject(HttpTestingController).verify();
+  });
 });
