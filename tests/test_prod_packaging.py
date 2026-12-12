@@ -69,6 +69,12 @@ def test_every_service_restarts_unless_stopped():
         assert service.get("restart") == "unless-stopped", name
 
 
+def test_every_service_logs_to_the_journal():
+    """Prod's Alloy has no Docker socket: it ships only what reaches the journal (#56)."""
+    for name, service in _services().items():
+        assert service.get("logging") == {"driver": "journald"}, name
+
+
 def test_the_api_healthcheck_gets_api_health():
     healthcheck = _services()["api"].get("healthcheck")
     assert healthcheck, "api has no healthcheck"
