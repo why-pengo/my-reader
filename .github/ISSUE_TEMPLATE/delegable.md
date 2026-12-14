@@ -91,7 +91,7 @@ comments.
 
 <!-- Rules for this repo only. `make delegable-setup` requires a **Verify.** line. -->
 
-**Verify.** `make check`
+**Verify.** `make install-dev && make check`
 
 **Python 3.14, Black + Ruff at line length 100.** All tool config lives in `pyproject.toml`.
 
