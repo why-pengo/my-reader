@@ -45,7 +45,7 @@ describe('SpeechService', () => {
     FakeAudio.instances = [];
     objectUrls.length = 0;
     // jsdom lacks both object-URL methods: assign them for the test, restore after.
-    URL.createObjectURL = vi.fn((_blob: Blob) => {
+    URL.createObjectURL = vi.fn(() => {
       const url = `blob:mock/${objectUrls.length + 1}`;
       objectUrls.push(url);
       return url;
