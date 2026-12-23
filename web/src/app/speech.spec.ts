@@ -185,6 +185,7 @@ describe('SpeechService', () => {
   });
 
   it('pause() between sentences holds the next one and resume() does not replay the last', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     service.play([{ block: 0, text: 'First one.' }, { block: 0, text: 'Second one.' }]);
     controller.expectOne(SPEECH_POST).flush(new Blob(['first']));
     const firstAudio = FakeAudio.instances[0];
@@ -195,14 +196,16 @@ describe('SpeechService', () => {
     service.pause();
     second.flush(new Blob(['second']));
 
-    const secondAudio = FakeAudio.instances[1];
-    expect(secondAudio.play).not.toHaveBeenCalled();
+    // Paused in the gap: the next sentence's audio is held back, nothing starts.
+    expect(FakeAudio.instances).toHaveLength(1);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(firstAudio.src);
 
     service.resume();
 
+    // resume() starts the prefetched sentence once, and does not replay the ended one.
+    expect(FakeAudio.instances).toHaveLength(2);
+    expect(FakeAudio.instances[1].play).toHaveBeenCalledTimes(1);
     expect(firstAudio.play).toHaveBeenCalledTimes(1);
-    expect(secondAudio.play).toHaveBeenCalledTimes(1);
     expect(service.spoken()).toEqual({ block: 0, text: 'Second one.' });
     controller.verify();
   });
