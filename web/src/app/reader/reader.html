@@ -6,6 +6,11 @@
       @if (kind() === 'pdf') {
         <a class="reader__pdf" [routerLink]="['/read', id, 'pdf']">PDF</a>
       }
+      @if (speechAvailable()) {
+        <button class="reader__speak" type="button" (click)="toggleSpeech()">
+          {{ speech.playing() ? 'Pause' : 'Play' }}
+        </button>
+      }
       <button #contentsButton class="reader__contents" type="button" (click)="openContents()">
         Contents
       </button>
@@ -21,7 +26,12 @@
   >
     <div class="reader__column">
       @for (block of blocks(); track block.index) {
-        <div class="reader__block" [attr.data-p]="block.index" [innerHTML]="block.html"></div>
+        <div
+          class="reader__block"
+          [class.reader__block--speaking]="spokenBlock() === block.index"
+          [attr.data-p]="block.index"
+          [innerHTML]="block.html"
+        ></div>
       }
     </div>
   </main>

@@ -3,6 +3,8 @@ import { marked } from 'marked';
 export interface RenderedBlock {
   index: number;
   html: string;
+  text: string;
+  speakable: boolean;
 }
 
 export interface RenderedDocument {
@@ -17,15 +19,28 @@ export interface RenderedDocument {
 
 const IMAGE_SOURCE_RE = /src="(\.\/)?images\//g;
 
+/** Turn `&amp;`, `&#39;` and the like back into characters, for speech (#61). */
+function decodeEntities(text: string): string {
+  return new DOMParser().parseFromString(text, 'text/html').documentElement.textContent ?? '';
+}
+
 /** Split a document into top-level blocks; `data-p` indexes them for reading position. */
 export function renderDocument(markdown: string, documentId: string): RenderedDocument {
   const tokens = marked.lexer(markdown).filter((token) => token.type !== 'space');
-  const blocks: RenderedBlock[] = tokens.map((token, index) => ({
-    index,
-    html: marked
+  const blocks: RenderedBlock[] = tokens.map((token, index) => {
+    const html = marked
       .parser([token])
-      .replace(IMAGE_SOURCE_RE, `src="/api/documents/${documentId}/images/`),
-  }));
+      .replace(IMAGE_SOURCE_RE, `src="/api/documents/${documentId}/images/`);
+    const text = decodeEntities(html.replace(/<[^>]*>/g, ' '))
+      .replace(/\s+/g, ' ')
+      .trim();
+    return {
+      index,
+      html,
+      text,
+      speakable: (token.type === 'heading' || token.type === 'paragraph') && text !== '',
+    };
+  });
   const depths = tokens
     .filter((token) => token.type === 'heading')
     .map((token) => (token as Extract<typeof token, { type: 'heading' }>).depth);

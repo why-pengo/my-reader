@@ -12,6 +12,7 @@ services:
     environment:
       DATA_DIR: /data
       WEB_DIST: /app/web
+      TTS_URL: ${TTS_URL:-}
     volumes:
       - type: volume
         source: my_reader_db
@@ -20,6 +21,9 @@ services:
         source: "${DEPLOY_DATA:?}/docs"
         target: /data/docs
     restart: unless-stopped
+    # The VM's journal, where its Alloy picks the lines up for Grafana (dotfiles#98).
+    logging:
+      driver: journald
     healthcheck:
       test:
         - CMD
@@ -46,6 +50,8 @@ services:
         source: "${DEPLOY_DATA:?}/docs"
         target: /data/docs
     restart: unless-stopped
+    logging:
+      driver: journald
 
 volumes:
   my_reader_db:
