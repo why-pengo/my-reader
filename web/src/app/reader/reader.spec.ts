@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 
 import { Reader } from './reader';
 import { ContentsEntry } from '../documents';
+import { BLOCK_GAP_MS, SENTENCE_GAP_MS } from '../speech';
 
 function els<T extends Element>(nodeList: NodeListOf<T>): T[] {
   return Array.from(nodeList);
@@ -911,6 +912,7 @@ describe('Reader', () => {
     });
 
     it('pressing play reads from the current block, requesting its sentences in order and playing each when the one before it ends', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const controller = TestBed.inject(HttpTestingController);
       const fixture = await openDoc({
         speech: AVAILABLE,
@@ -937,6 +939,9 @@ describe('Reader', () => {
 
       end(firstAudio);
       fixture.detectChanges();
+      // The next sentence is in another block: it starts after the block gap.
+      vi.advanceTimersByTime(BLOCK_GAP_MS);
+      fixture.detectChanges();
 
       const secondAudio = FakeAudio.instances[1];
       expect(secondAudio.src).toBe(objectUrls[1]);
@@ -960,6 +965,7 @@ describe('Reader', () => {
     });
 
     it("while a sentence plays, the next sentence's audio is already requested", async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const controller = TestBed.inject(HttpTestingController);
       const fixture = await openDoc({
         speech: AVAILABLE,
@@ -986,6 +992,9 @@ describe('Reader', () => {
       pending[0].flush(new Blob(['second']));
       end(firstAudio);
       fixture.detectChanges();
+      // 'Second one.' is in the same block as 'First one.': the shorter gap.
+      vi.advanceTimersByTime(SENTENCE_GAP_MS);
+      fixture.detectChanges();
 
       const secondAudio = FakeAudio.instances[1];
       expect(secondAudio.play).toHaveBeenCalledTimes(1);
@@ -995,6 +1004,9 @@ describe('Reader', () => {
       next.flush(new Blob(['third']));
 
       end(secondAudio);
+      fixture.detectChanges();
+      // 'Next block.' is in another block: the longer gap.
+      vi.advanceTimersByTime(BLOCK_GAP_MS);
       fixture.detectChanges();
 
       const thirdAudio = FakeAudio.instances[2];
@@ -1017,6 +1029,7 @@ describe('Reader', () => {
     });
 
     it('the block being read carries a speaking modifier class and is scrolled into view, and reading progress moves with it', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const scrolled: Element[] = [];
       vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
         scrolled.push(this);
@@ -1041,6 +1054,8 @@ describe('Reader', () => {
 
       end(firstAudio);
       fixture.detectChanges();
+      // Reading moves on once the gap to the next block has passed.
+      vi.advanceTimersByTime(BLOCK_GAP_MS);
       await fixture.whenStable();
       fixture.detectChanges();
 
@@ -1065,6 +1080,8 @@ describe('Reader', () => {
 
       end(FakeAudio.instances[1]);
       fixture.detectChanges();
+      vi.advanceTimersByTime(BLOCK_GAP_MS);
+      fixture.detectChanges();
 
       // Block 2 is the last one: reading has reached the end of the document.
       const lastPut = controller.expectOne(PUT_PROGRESS);
@@ -1082,6 +1099,7 @@ describe('Reader', () => {
     });
 
     it('at the end of a block, reading continues with the next paragraph or heading block, skipping images, code and tables', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const controller = TestBed.inject(HttpTestingController);
       vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
       // Blocks: h1(0), para(1), image(2), code(3), table(4), para(5).
@@ -1108,6 +1126,8 @@ describe('Reader', () => {
 
       end(FakeAudio.instances[0]);
       fixture.detectChanges();
+      // The next paragraph is in another block: the longer gap.
+      vi.advanceTimersByTime(BLOCK_GAP_MS);
       await fixture.whenStable();
       fixture.detectChanges();
 
