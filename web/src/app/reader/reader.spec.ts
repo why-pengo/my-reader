@@ -99,12 +99,17 @@ describe('Reader', () => {
     progress?: Partial<Progress>;
     markdown?: string;
     contents?: ContentsEntry[];
+    speech?: { available: boolean; voice: string | null };
   }
 
   async function openDoc(options: OpenOptions = {}): Promise<ComponentFixture<Reader>> {
     const controller = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(Reader);
     fixture.detectChanges();
+    // The reader asks for the speech status first, before the document itself.
+    controller
+      .expectOne({ method: 'GET', url: '/api/speech/status' })
+      .flush(options.speech ?? { available: false, voice: null });
     controller.expectOne({ method: 'GET', url: '/api/documents/d1' }).flush(doc(options.doc));
     fixture.detectChanges();
     controller
@@ -417,6 +422,10 @@ describe('Reader', () => {
 
     const fixture = TestBed.createComponent(Reader);
     fixture.detectChanges();
+    // The speech status is the first request; flush it before the document itself.
+    controller
+      .expectOne({ method: 'GET', url: '/api/speech/status' })
+      .flush({ available: false, voice: null });
     controller
       .expectOne({ method: 'GET', url: '/api/documents/d1' })
       .flush(doc({ status: 'converting' }));
@@ -822,4 +831,301 @@ describe('Reader', () => {
       TestBed.inject(HttpTestingController).verify();
     },
   );
+
+  describe('read-aloud', () => {
+    const SPEECH_POST = { method: 'POST' as const, url: '/api/speech' };
+    const AVAILABLE = { available: true, voice: 'af_sky' };
+
+    // The browser Audio is replaced for every test: FakeAudio records its src, spies on
+    // play/pause and captures the 'ended' listener the service registers, so a test ends a
+    // sentence by calling the captured handler.
+    class FakeAudio {
+      static instances: FakeAudio[] = [];
+
+      src: string;
+      play = vi.fn(() => Promise.resolve());
+      pause = vi.fn();
+      ended: ((this: FakeAudio, event: Event) => void) | null = null;
+
+      constructor(src: string) {
+        this.src = src;
+        FakeAudio.instances.push(this);
+      }
+
+      addEventListener(type: string, handler: (this: FakeAudio, event: Event) => void): void {
+        if (type === 'ended') {
+          this.ended = handler;
+        }
+      }
+    }
+
+    const savedCreate = URL.createObjectURL;
+    const savedRevoke = URL.revokeObjectURL;
+    let objectUrls: string[] = [];
+
+    beforeEach(() => {
+      FakeAudio.instances = [];
+      objectUrls = [];
+      // jsdom lacks both object-URL methods: assign them for the test, restore after.
+      URL.createObjectURL = vi.fn((_blob: Blob) => {
+        const url = `blob:mock/${objectUrls.length + 1}`;
+        objectUrls.push(url);
+        return url;
+      }) as unknown as typeof URL.createObjectURL;
+      URL.revokeObjectURL = vi.fn() as unknown as typeof URL.revokeObjectURL;
+      vi.stubGlobal('Audio', FakeAudio);
+    });
+
+    afterEach(() => {
+      URL.createObjectURL = savedCreate;
+      URL.revokeObjectURL = savedRevoke;
+      vi.unstubAllGlobals();
+    });
+
+    function playButton(fixture: ComponentFixture<Reader>): HTMLButtonElement {
+      const button = fixture.nativeElement.querySelector(
+        'button.reader__speak',
+      ) as HTMLButtonElement | null;
+      expect(button).not.toBeNull();
+      return button as HTMLButtonElement;
+    }
+
+    function end(audio: FakeAudio): void {
+      audio.ended?.call(audio, new Event('ended'));
+    }
+
+    it('the reader shows no read-aloud control when speech status is unavailable', async () => {
+      const fixture = await openDoc();
+
+      expect(fixture.nativeElement.querySelector('button.reader__speak')).toBeNull();
+
+      TestBed.inject(HttpTestingController).verify();
+    });
+
+    it('the reader shows a play control when speech status is available', async () => {
+      const fixture = await openDoc({ speech: AVAILABLE });
+
+      expect(playButton(fixture).textContent?.trim()).toBe('Play');
+
+      TestBed.inject(HttpTestingController).verify();
+    });
+
+    it('pressing play reads from the current block, requesting its sentences in order and playing each when the one before it ends', async () => {
+      const controller = TestBed.inject(HttpTestingController);
+      const fixture = await openDoc({
+        speech: AVAILABLE,
+        markdown: 'first block.\n\nsecond block.\n',
+        progress: { paragraph_index: 0, read_status: 'reading' },
+      });
+
+      playButton(fixture).click();
+      fixture.detectChanges();
+
+      const first = controller.expectOne(SPEECH_POST);
+      expect(first.request.body).toEqual({ text: 'first block.' });
+      first.flush(new Blob(['first']));
+
+      const firstAudio = FakeAudio.instances[0];
+      expect(firstAudio.src).toBe(objectUrls[0]);
+      expect(firstAudio.play).toHaveBeenCalledTimes(1);
+
+      // The next block's sentence is requested; nothing plays until the first one ends.
+      const second = controller.expectOne(SPEECH_POST);
+      expect(second.request.body).toEqual({ text: 'second block.' });
+      second.flush(new Blob(['second']));
+      expect(FakeAudio.instances).toHaveLength(1);
+
+      end(firstAudio);
+      fixture.detectChanges();
+
+      const secondAudio = FakeAudio.instances[1];
+      expect(secondAudio.src).toBe(objectUrls[1]);
+      expect(secondAudio.play).toHaveBeenCalledTimes(1);
+
+      end(secondAudio);
+      fixture.detectChanges();
+
+      expect(playButton(fixture).textContent?.trim()).toBe('Play');
+      controller.verify();
+    });
+
+    it("while a sentence plays, the next sentence's audio is already requested", async () => {
+      const controller = TestBed.inject(HttpTestingController);
+      const fixture = await openDoc({
+        speech: AVAILABLE,
+        markdown: 'First one. Second one.\n\nNext block.\n',
+        progress: { paragraph_index: 0, read_status: 'reading' },
+      });
+
+      playButton(fixture).click();
+      fixture.detectChanges();
+
+      const first = controller.expectOne(SPEECH_POST);
+      expect(first.request.body).toEqual({ text: 'First one.' });
+      first.flush(new Blob(['first']));
+
+      const firstAudio = FakeAudio.instances[0];
+      expect(firstAudio.play).toHaveBeenCalledTimes(1);
+
+      // While 'First one.' plays, the next sentence is already in flight and not yet playing.
+      const pending = controller.match(SPEECH_POST);
+      expect(pending).toHaveLength(1);
+      expect(pending[0].request.body).toEqual({ text: 'Second one.' });
+      expect(FakeAudio.instances).toHaveLength(1);
+
+      pending[0].flush(new Blob(['second']));
+      end(firstAudio);
+      fixture.detectChanges();
+
+      const secondAudio = FakeAudio.instances[1];
+      expect(secondAudio.play).toHaveBeenCalledTimes(1);
+
+      const next = controller.expectOne(SPEECH_POST);
+      expect(next.request.body).toEqual({ text: 'Next block.' });
+      next.flush(new Blob(['third']));
+
+      end(secondAudio);
+      fixture.detectChanges();
+      end(FakeAudio.instances[2]);
+      fixture.detectChanges();
+
+      controller.verify();
+    });
+
+    it('the block being read carries a speaking modifier class and is scrolled into view, and reading progress moves with it', async () => {
+      const scrolled: Element[] = [];
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+        scrolled.push(this);
+      });
+      const controller = TestBed.inject(HttpTestingController);
+      const fixture = await openDoc({
+        speech: AVAILABLE,
+        markdown: 'first block.\n\nsecond block.\n',
+        progress: { paragraph_index: 0, read_status: 'reading' },
+      });
+
+      playButton(fixture).click();
+      fixture.detectChanges();
+      const first = controller.expectOne(SPEECH_POST);
+      first.flush(new Blob(['first']));
+      const firstAudio = FakeAudio.instances[0];
+      const second = controller.expectOne(SPEECH_POST);
+      second.flush(new Blob(['second']));
+
+      // Starting on the block already being read saves nothing.
+      controller.expectNone(PUT_PROGRESS);
+
+      end(firstAudio);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const blocks = els(fixture.nativeElement.querySelectorAll('.reader__block')) as HTMLElement[];
+      expect(blocks[0].classList.contains('reader__block--speaking')).toBe(false);
+      expect(blocks[1].classList.contains('reader__block--speaking')).toBe(true);
+      expect(scrolled.map((element) => element.getAttribute('data-p'))).toEqual(['1']);
+
+      const put = controller.expectOne(PUT_PROGRESS);
+      expect(put.request.body).toEqual({
+        paragraph_index: 1,
+        pdf_page: 1,
+        read_status: 'reading',
+        view: 'reflow',
+      });
+      put.flush(null, { status: 204, statusText: 'No Content' });
+
+      end(FakeAudio.instances[1]);
+      fixture.detectChanges();
+      controller.verify();
+    });
+
+    it('at the end of a block, reading continues with the next paragraph or heading block, skipping images, code and tables', async () => {
+      const controller = TestBed.inject(HttpTestingController);
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+      // Blocks: h1(0), para(1), image(2), code(3), table(4), para(5).
+      const markdown =
+        '# Title\n\npara one.\n\n![figure](images/fig.png)\n\n```\ncode line\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nlast para.\n';
+      const fixture = await openDoc({
+        speech: AVAILABLE,
+        markdown,
+        progress: { paragraph_index: 1, read_status: 'reading' },
+      });
+      expect(fixture.nativeElement.querySelectorAll('.reader__block')).toHaveLength(6);
+
+      playButton(fixture).click();
+      fixture.detectChanges();
+      const first = controller.expectOne(SPEECH_POST);
+      expect(first.request.body).toEqual({ text: 'para one.' });
+      first.flush(new Blob(['first']));
+
+      // The image, the code block and the table are skipped: the next request is the next
+      // paragraph after them.
+      const next = controller.expectOne(SPEECH_POST);
+      expect(next.request.body).toEqual({ text: 'last para.' });
+      next.flush(new Blob(['second']));
+
+      end(FakeAudio.instances[0]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const blocks = els(fixture.nativeElement.querySelectorAll('.reader__block')) as HTMLElement[];
+      expect(blocks[5].classList.contains('reader__block--speaking')).toBe(true);
+      for (const skipped of [2, 3, 4]) {
+        expect(blocks[skipped].classList.contains('reader__block--speaking')).toBe(false);
+      }
+      expect(controller.match(SPEECH_POST)).toHaveLength(0);
+
+      const put = controller.expectOne(PUT_PROGRESS);
+      expect(put.request.body).toEqual({
+        paragraph_index: 5,
+        pdf_page: 1,
+        read_status: 'finished',
+        view: 'reflow',
+      });
+      put.flush(null, { status: 204, statusText: 'No Content' });
+
+      end(FakeAudio.instances[1]);
+      fixture.detectChanges();
+      controller.verify();
+    });
+
+    it('pressing pause stops the audio, pressing play resumes from the same sentence, and leaving the reader stops it', async () => {
+      const controller = TestBed.inject(HttpTestingController);
+      const fixture = await openDoc({
+        speech: AVAILABLE,
+        markdown: 'first block.\n\nsecond block.\n',
+        progress: { paragraph_index: 0, read_status: 'reading' },
+      });
+
+      playButton(fixture).click();
+      fixture.detectChanges();
+      const first = controller.expectOne(SPEECH_POST);
+      first.flush(new Blob(['first']));
+      const audio = FakeAudio.instances[0];
+      // The prefetched next sentence arrives before the pause, so nothing is left pending.
+      controller.expectOne(SPEECH_POST).flush(new Blob(['second']));
+      expect(audio.play).toHaveBeenCalledTimes(1);
+
+      // Pause: the audio stops, the control offers Play, and nothing is requested.
+      playButton(fixture).click();
+      fixture.detectChanges();
+      expect(audio.pause).toHaveBeenCalledTimes(1);
+      expect(playButton(fixture).textContent?.trim()).toBe('Play');
+      controller.expectNone(SPEECH_POST);
+
+      // Play again resumes the same sentence, without requesting it again.
+      playButton(fixture).click();
+      fixture.detectChanges();
+      expect(audio.play).toHaveBeenCalledTimes(2);
+      expect(playButton(fixture).textContent?.trim()).toBe('Pause');
+      controller.expectNone(SPEECH_POST);
+
+      // Leaving the reader stops playback and releases the audio.
+      fixture.destroy();
+      expect(audio.pause).toHaveBeenCalledTimes(2);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith(audio.src);
+      controller.verify();
+    });
+  });
 });
