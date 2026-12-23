@@ -9,6 +9,7 @@ from starlette.types import Scope
 from my_reader.config import web_dist
 from my_reader.content import router as content_router
 from my_reader.documents import router as documents_router
+from my_reader.speech import router as speech_router
 
 
 class SPAStaticFiles(StaticFiles):
@@ -36,6 +37,7 @@ def create_app() -> FastAPI:
 
     app.include_router(documents_router)
     app.include_router(content_router)
+    app.include_router(speech_router)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

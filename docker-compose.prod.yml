@@ -12,6 +12,7 @@ services:
     environment:
       DATA_DIR: /data
       WEB_DIST: /app/web
+      TTS_URL: ${TTS_URL:-}
     volumes:
       - type: volume
         source: my_reader_db
