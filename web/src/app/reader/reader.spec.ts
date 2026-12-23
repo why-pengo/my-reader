@@ -942,6 +942,16 @@ describe('Reader', () => {
       expect(secondAudio.src).toBe(objectUrls[1]);
       expect(secondAudio.play).toHaveBeenCalledTimes(1);
 
+      // Reading moved on to the next block, which is the document's last: progress follows it.
+      const put = controller.expectOne(PUT_PROGRESS);
+      expect(put.request.body).toEqual({
+        paragraph_index: 1,
+        pdf_page: 1,
+        read_status: 'finished',
+        view: 'reflow',
+      });
+      put.flush(null, { status: 204, statusText: 'No Content' });
+
       end(secondAudio);
       fixture.detectChanges();
 
@@ -986,7 +996,21 @@ describe('Reader', () => {
 
       end(secondAudio);
       fixture.detectChanges();
-      end(FakeAudio.instances[2]);
+
+      const thirdAudio = FakeAudio.instances[2];
+      expect(thirdAudio.play).toHaveBeenCalledTimes(1);
+
+      // The next block is the last one: reading has reached the end of the document.
+      const put = controller.expectOne(PUT_PROGRESS);
+      expect(put.request.body).toEqual({
+        paragraph_index: 1,
+        pdf_page: 1,
+        read_status: 'finished',
+        view: 'reflow',
+      });
+      put.flush(null, { status: 204, statusText: 'No Content' });
+
+      end(thirdAudio);
       fixture.detectChanges();
 
       controller.verify();
@@ -1000,7 +1024,7 @@ describe('Reader', () => {
       const controller = TestBed.inject(HttpTestingController);
       const fixture = await openDoc({
         speech: AVAILABLE,
-        markdown: 'first block.\n\nsecond block.\n',
+        markdown: 'first block.\n\nsecond block.\n\nthird block.\n',
         progress: { paragraph_index: 0, read_status: 'reading' },
       });
 
@@ -1034,7 +1058,14 @@ describe('Reader', () => {
       });
       put.flush(null, { status: 204, statusText: 'No Content' });
 
+      // The next block's audio was prefetched when block 1 started playing.
+      const third = controller.expectOne(SPEECH_POST);
+      expect(third.request.body).toEqual({ text: 'third block.' });
+      third.flush(new Blob(['third']));
+
       end(FakeAudio.instances[1]);
+      fixture.detectChanges();
+      end(FakeAudio.instances[2]);
       fixture.detectChanges();
       controller.verify();
     });
