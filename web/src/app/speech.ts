@@ -2,6 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 
+/** Silence after a sentence before the next one in the same block starts, in ms. */
+export const SENTENCE_GAP_MS = 300;
+/** Silence after a sentence before the next one in another block starts, in ms. */
+export const BLOCK_GAP_MS = 600;
+
 export interface SpeechStatus {
   available: boolean;
   voice: string | null;
@@ -34,6 +39,10 @@ export class SpeechService {
   private paused = false;
   /** Bumped by play() and stop() so late responses of an earlier run are ignored. */
   private session = 0;
+  /** The pending wait between two sentences, if any. */
+  private gap: number | null = null;
+  /** Set when pause() interrupted a wait, so resume() starts the next sentence at once. */
+  private startOnResume = false;
 
   /** GET /api/speech/status */
   status(): Observable<SpeechStatus> {
@@ -53,6 +62,11 @@ export class SpeechService {
     if (this.audio !== null) {
       this.audio.pause();
     }
+    if (this.gap !== null) {
+      clearTimeout(this.gap);
+      this.gap = null;
+      this.startOnResume = true;
+    }
     this.paused = true;
     this.playing.set(false);
   }
@@ -63,6 +77,12 @@ export class SpeechService {
       return;
     }
     this.paused = false;
+    if (this.startOnResume) {
+      this.startOnResume = false;
+      this.position += 1;
+      this.startItem();
+      return;
+    }
     if (this.audio !== null) {
       void this.audio.play();
     }
@@ -72,6 +92,11 @@ export class SpeechService {
   /** Pause, release the audio, forget the queue, the position and the prefetched audio. */
   stop(): void {
     this.session++;
+    if (this.gap !== null) {
+      clearTimeout(this.gap);
+      this.gap = null;
+    }
+    this.startOnResume = false;
     if (this.audio !== null) {
       this.audio.pause();
       this.audio = null;
@@ -152,9 +177,10 @@ export class SpeechService {
         this.stop();
         return;
       }
+      const current = this.queue[this.position];
+      const next = this.queue[this.position + 1];
       this.release();
-      this.position += 1;
-      this.startItem();
+      this.wait(next.block === current.block ? SENTENCE_GAP_MS : BLOCK_GAP_MS);
     });
     if (!this.paused) {
       void audio.play();
@@ -170,6 +196,19 @@ export class SpeechService {
       URL.revokeObjectURL(this.url);
       this.url = null;
     }
+  }
+
+  /** Silence `gap` ms, then start the next sentence. */
+  private wait(gap: number): void {
+    const session = this.session;
+    this.gap = setTimeout(() => {
+      this.gap = null;
+      if (session !== this.session) {
+        return;
+      }
+      this.position += 1;
+      this.startItem();
+    }, gap);
   }
 
   /** Request the next sentence's blob once the current one is playing. */
