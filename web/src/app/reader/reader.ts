@@ -6,8 +6,10 @@ import {
   OnInit,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -16,6 +18,8 @@ import { ContentsEntry, Document, DocumentsService, Progress } from '../document
 import { RenderedBlock, renderDocument } from '../blocks';
 import { ContentsSheet } from '../contents-sheet/contents-sheet';
 import { SettingsSheet } from '../settings-sheet/settings-sheet';
+import { SpeechService, SpeechStatus, Spoken } from '../speech';
+import { sentences } from '../sentences';
 
 const SCROLL_SAVE_INTERVAL_MS = 3000;
 
@@ -35,6 +39,7 @@ export class Reader implements OnInit, OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
   private readonly documents = inject(DocumentsService);
+  private readonly speech = inject(SpeechService);
 
   readonly aaButton = viewChild<ElementRef<HTMLButtonElement>>('aaButton');
   readonly contentsButton = viewChild<ElementRef<HTMLButtonElement>>('contentsButton');
@@ -50,6 +55,30 @@ export class Reader implements OnInit, OnDestroy {
   readonly contentsOpen = signal(false);
   readonly headingBlocks = signal<number[]>([]);
   readonly contents = signal<ContentsEntry[]>([]);
+  readonly speechStatus = signal<SpeechStatus | null>(null);
+
+  readonly speechAvailable = computed(() => this.speechStatus()?.available === true);
+
+  readonly spokenBlock = computed(() => this.speech.spoken()?.block ?? null);
+
+  /** Follow the spoken block: scroll to it and save progress as reading moves on (#61). */
+  readonly followSpoken = effect(() => {
+    const spoken = this.speech.spoken();
+    if (spoken === null) {
+      return;
+    }
+    if (spoken.block !== this.currentIndex()) {
+      untracked(() => {
+        this.currentIndex.set(spoken.block);
+        this.scrollTo(spoken.block);
+        const block = spoken.block;
+        this.commitSave(
+          block,
+          block === this.blocks().length - 1 ? 'finished' : 'reading',
+        );
+      });
+    }
+  });
 
   /** Entries with a heading, each with the block its heading renders as (#47). */
   readonly listed = computed(() => {
@@ -106,6 +135,12 @@ export class Reader implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     window.addEventListener('scroll', this.onScroll);
+    this.speech
+      .status()
+      .subscribe({
+        next: (status) => this.speechStatus.set(status),
+        error: () => this.speechStatus.set(null),
+      });
     this.http.get<Document>(`/api/documents/${this.id}`).subscribe({
       next: (doc) => {
         if (doc.status !== 'ready') {
@@ -155,6 +190,7 @@ export class Reader implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.speech.stop();
     window.removeEventListener('scroll', this.onScroll);
     if (this.trailing !== null) {
       clearTimeout(this.trailing);
@@ -268,6 +304,25 @@ export class Reader implements OnInit, OnDestroy {
       return;
     }
     this.barsHidden.update((hidden) => !hidden);
+  }
+
+  /** Play, pause or resume the read-aloud queue (#61). */
+  toggleSpeech(): void {
+    if (this.speech.playing()) {
+      this.speech.pause();
+    } else if (this.speech.spoken() !== null) {
+      this.speech.resume();
+    } else {
+      this.speech.play(this.speakQueue(this.currentIndex()));
+    }
+  }
+
+  /** The speakable sentences of the blocks from `from` on, in reading order. */
+  private speakQueue(from: number): Spoken[] {
+    return this.blocks()
+      .slice(Math.max(0, from))
+      .filter((block) => block.speakable)
+      .flatMap((block) => sentences(block.text).map((text) => ({ block: block.index, text })));
   }
 
   openSheet(): void {

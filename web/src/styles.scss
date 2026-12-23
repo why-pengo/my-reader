@@ -272,6 +272,7 @@ body {
 .reader__pdf,
 .reader__contents,
 .reader__aa,
+.reader__speak,
 .pdf__back,
 .pdf__text,
 .pdf__contents,
@@ -327,6 +328,12 @@ body {
 .reader__block {
   margin: 0 0 1em;
   scroll-margin-top: 64px;
+}
+
+.reader__block--speaking {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+  border-radius: 4px;
 }
 
 .reader__bottom,
