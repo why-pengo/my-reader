@@ -1065,6 +1065,17 @@ describe('Reader', () => {
 
       end(FakeAudio.instances[1]);
       fixture.detectChanges();
+
+      // Block 2 is the last one: reading has reached the end of the document.
+      const lastPut = controller.expectOne(PUT_PROGRESS);
+      expect(lastPut.request.body).toEqual({
+        paragraph_index: 2,
+        pdf_page: 1,
+        read_status: 'finished',
+        view: 'reflow',
+      });
+      lastPut.flush(null, { status: 204, statusText: 'No Content' });
+
       end(FakeAudio.instances[2]);
       fixture.detectChanges();
       controller.verify();
