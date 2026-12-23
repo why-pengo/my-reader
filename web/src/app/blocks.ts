@@ -19,6 +19,11 @@ export interface RenderedDocument {
 
 const IMAGE_SOURCE_RE = /src="(\.\/)?images\//g;
 
+/** Turn `&amp;`, `&#39;` and the like back into characters, for speech (#61). */
+function decodeEntities(text: string): string {
+  return new DOMParser().parseFromString(text, 'text/html').documentElement.textContent ?? '';
+}
+
 /** Split a document into top-level blocks; `data-p` indexes them for reading position. */
 export function renderDocument(markdown: string, documentId: string): RenderedDocument {
   const tokens = marked.lexer(markdown).filter((token) => token.type !== 'space');
@@ -26,8 +31,7 @@ export function renderDocument(markdown: string, documentId: string): RenderedDo
     const html = marked
       .parser([token])
       .replace(IMAGE_SOURCE_RE, `src="/api/documents/${documentId}/images/`);
-    const text = html
-      .replace(/<[^>]*>/g, ' ')
+    const text = decodeEntities(html.replace(/<[^>]*>/g, ' '))
       .replace(/\s+/g, ' ')
       .trim();
     return {

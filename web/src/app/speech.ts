@@ -30,6 +30,8 @@ export class SpeechService {
   private prefetched: { position: number; blob: Blob } | null = null;
   /** The queue position whose audio request is in flight, if any. */
   private inFlight: number | null = null;
+  /** Set by pause(), cleared by resume(): audio that arrives meanwhile waits. */
+  private paused = false;
   /** Bumped by play() and stop() so late responses of an earlier run are ignored. */
   private session = 0;
 
@@ -51,6 +53,7 @@ export class SpeechService {
     if (this.audio !== null) {
       this.audio.pause();
     }
+    this.paused = true;
     this.playing.set(false);
   }
 
@@ -59,6 +62,7 @@ export class SpeechService {
     if (this.queue.length === 0) {
       return;
     }
+    this.paused = false;
     if (this.audio !== null) {
       void this.audio.play();
     }
@@ -80,6 +84,7 @@ export class SpeechService {
     this.position = 0;
     this.prefetched = null;
     this.inFlight = null;
+    this.paused = false;
     this.spoken.set(null);
     this.playing.set(false);
   }
@@ -147,12 +152,24 @@ export class SpeechService {
         this.stop();
         return;
       }
+      this.release();
       this.position += 1;
       this.startItem();
     });
-    void audio.play();
-    this.playing.set(true);
+    if (!this.paused) {
+      void audio.play();
+      this.playing.set(true);
+    }
     this.prefetchNext();
+  }
+
+  /** Drop the finished sentence's audio and its object URL. */
+  private release(): void {
+    this.audio = null;
+    if (this.url !== null) {
+      URL.revokeObjectURL(this.url);
+      this.url = null;
+    }
   }
 
   /** Request the next sentence's blob once the current one is playing. */
