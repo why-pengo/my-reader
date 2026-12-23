@@ -11,4 +11,11 @@ describe('sentences', () => {
     // The closing bracket stays with the sentence it ends.
     expect(sentences('It ended (finally.) Then.')).toEqual(['It ended (finally.)', 'Then.']);
   });
+
+  it('sentences does not split inside a decimal number', () => {
+    expect(sentences('It starts at 3.5 pm. Version 2.10 shipped.')).toEqual([
+      'It starts at 3.5 pm.',
+      'Version 2.10 shipped.',
+    ]);
+  });
 });

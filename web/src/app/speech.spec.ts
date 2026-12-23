@@ -162,6 +162,47 @@ describe('SpeechService', () => {
     controller.verify();
   });
 
+  it('pause() while a sentence is still loading holds it until resume()', () => {
+    service.play([{ block: 0, text: 'First one.' }]);
+    const first = controller.expectOne(SPEECH_POST);
+
+    service.pause();
+    first.flush(new Blob(['first']));
+
+    const audio = FakeAudio.instances[0];
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(service.playing()).toBe(false);
+
+    service.resume();
+
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(service.playing()).toBe(true);
+    controller.verify();
+  });
+
+  it('pause() between sentences holds the next one and resume() does not replay the last', () => {
+    service.play([{ block: 0, text: 'First one.' }, { block: 0, text: 'Second one.' }]);
+    controller.expectOne(SPEECH_POST).flush(new Blob(['first']));
+    const firstAudio = FakeAudio.instances[0];
+    const second = controller.expectOne(SPEECH_POST);
+
+    // The first sentence ends before the second has arrived; the reader pauses in the gap.
+    firstAudio.ended?.call(firstAudio, new Event('ended'));
+    service.pause();
+    second.flush(new Blob(['second']));
+
+    const secondAudio = FakeAudio.instances[1];
+    expect(secondAudio.play).not.toHaveBeenCalled();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(firstAudio.src);
+
+    service.resume();
+
+    expect(firstAudio.play).toHaveBeenCalledTimes(1);
+    expect(secondAudio.play).toHaveBeenCalledTimes(1);
+    expect(service.spoken()).toEqual({ block: 0, text: 'Second one.' });
+    controller.verify();
+  });
+
   it('stop() pauses the audio, revokes its object URL and clears the spoken sentence and playing state', () => {
     service.play([{ block: 0, text: 'First one.' }]);
 
