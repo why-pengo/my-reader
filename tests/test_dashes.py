@@ -1,4 +1,6 @@
 import re
+import sys
+from types import ModuleType, SimpleNamespace
 
 from my_reader import converter
 from my_reader.dashes import dash_pairs, restore_dashes
@@ -65,6 +67,17 @@ def test_convert_returns_the_markdown_with_the_em_dashes_restored_with_docling_a
     source = tmp_path / "book.pdf"
     source.write_bytes(b"%PDF-1.4 fake")
 
+    # Docling is faked: convert() imports docling_core inside its body.
+    docling = ModuleType("docling_core")
+    types_module = ModuleType("docling_core.types")
+    doc_module = ModuleType("docling_core.types.doc")
+    doc_module.ImageRefMode = SimpleNamespace(REFERENCED="referenced")
+    types_module.doc = doc_module
+    docling.types = types_module
+    monkeypatch.setitem(sys.modules, "docling_core", docling)
+    monkeypatch.setitem(sys.modules, "docling_core.types", types_module)
+    monkeypatch.setitem(sys.modules, "docling_core.types.doc", doc_module)
+
     class FakeDocument:
         def export_to_markdown(self, **kwargs):
             return "it was late-but we stayed."
@@ -104,6 +117,6 @@ def test_restore_dashes_never_changes_the_number_of_blocks_renderedocument_style
     after = re.split(r"\n\s*\n", out.strip())
     assert len(after) == len(before)
     assert n == 3
-    assert "it—but" in out
+    assert "late—but" in out
     assert "remarkable—sometimes" in out
     assert "gray — blue" in out
