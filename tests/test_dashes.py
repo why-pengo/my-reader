@@ -8,7 +8,7 @@ def test_dash_pairs_finds_the_word_on_each_side_of_an_em_dash_also_across_a_line
     pdf = "the plan was simple—\nuntil it was not.\ndid it\n—but all went on."
     pairs = dash_pairs(pdf)
     assert ("simple", "until") in pairs
-    assert ("did", "but") in pairs
+    assert ("it", "but") in pairs
 
 
 def test_a_hyphenated_a_b_in_the_markdown_becomes_a_b_when_the_pdf_has_that_pair_around_an_em_dash():
@@ -20,11 +20,12 @@ def test_a_hyphenated_a_b_in_the_markdown_becomes_a_b_when_the_pdf_has_that_pair
 
 
 def test_a_pair_the_pdf_also_writes_with_a_real_hyphen_like_spider_man_is_left_alone():
-    pdf = "Peter Parker—the hero. spider-man swings."
+    pdf = "Peter Parker—the hero. The spider—man joined. Another spider-man swung."
     pairs = dash_pairs(pdf)
+    assert ("spider", "man") in dash_pairs("The spider—man joined.")
     assert ("spider", "man") not in pairs
     assert ("Parker", "the") in pairs
-    markdown = "spider-man swings."
+    markdown = "spider-man swung."
     out, n = restore_dashes(markdown, pairs, pdf)
     assert out == markdown
     assert n == 0
