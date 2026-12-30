@@ -94,6 +94,38 @@ def test_a_stray_more_than_0_6_line_heights_below_becomes_its_own_box_with_the_o
     assert result[0].cells, "the split never leaves the old box empty"
 
 
+def test_a_split_box_gets_an_id_of_its_own_so_two_boxes_never_share_one(monkeypatch):
+    class LayoutPostprocessor:
+        def _assign_cells_to_clusters(self, clusters, min_overlap=0.2):
+            return clusters
+
+    fake_postprocessor_module(monkeypatch, LayoutPostprocessor)
+
+    layout.install()
+    # Page-36 style fixture: box 1 holds a run plus a stray 68 points below
+    # line 32's bottom (more than 0.6 x 12), so the rule splits it off.
+    boxes = [
+        SimpleNamespace(
+            id=1,
+            label="text",
+            cells=[
+                line(30, t=100.0, b=112.0),
+                line(31, t=112.0, b=124.0),
+                line(33, t=200.0, b=212.0),
+            ],
+        ),
+        SimpleNamespace(id=2, label="text", cells=[line(32, t=120.0, b=132.0)]),
+    ]
+    result = LayoutPostprocessor()._assign_cells_to_clusters(boxes)
+
+    assert len(result) == 3, "the stray splits into a box of its own"
+    assert shape(result) == [[30, 31], [33], [32]]
+    assert len({b.id for b in result}) == 3, "no two boxes on the page share an id"
+    split = next(b for b in result if [c.index for c in b.cells] == [33])
+    assert split.label == "text", "the split box keeps the old label"
+    assert split.id == 3, "the split allocates one past the page's highest id"
+
+
 @pytest.mark.parametrize("label", ["section_header", "table", "picture"])
 def test_a_stray_whose_previous_line_is_in_a_heading_table_or_picture_box_stays_where_it_is(
     label,
