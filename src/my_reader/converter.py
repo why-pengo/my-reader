@@ -8,6 +8,7 @@ import functools
 from pathlib import Path
 
 from my_reader.dashes import dash_pairs, restore_dashes
+from my_reader.layout import install
 
 
 @functools.cache
@@ -20,6 +21,10 @@ def _build_converter():
     from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import PdfPipelineOptions
     from docling.document_converter import DocumentConverter, PdfFormatOption
+
+    # my-reader#75: Docling sometimes gives a paragraph's last line to the wrong
+    # box; install() wraps its line-assignment step with our ownership repair.
+    install()
 
     options = PdfPipelineOptions()
     options.do_ocr = False

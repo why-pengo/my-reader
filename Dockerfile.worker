@@ -23,6 +23,10 @@ COPY pyproject.toml ./
 COPY src ./src
 RUN pip install --no-cache-dir -e '.[worker]'
 
+# Fail the build if Docling renamed the private step the repair wraps
+# (my-reader#75): install() raises when _assign_cells_to_clusters is gone.
+RUN python -c "from my_reader.layout import install; install()"
+
 # The models the PDF pipeline uses (layout and tables; OCR is off) go into the image
 # and are read from DOCLING_ARTIFACTS_PATH, so the worker converts offline and a
 # restart never downloads them again (HF_HUB_OFFLINE holds it to that).
