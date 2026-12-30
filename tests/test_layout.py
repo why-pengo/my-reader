@@ -1,9 +1,8 @@
 """Tests for the line-ownership repair rule from my-reader#75.
 
-The rule lives in ``my_reader.layout``, which does not exist yet: this file is
-written first and fails at import until the implementation dispatch lands.
-Docling is never imported for real and nothing touches the network; every test
-that needs Docling fakes it in ``sys.modules``.
+The tests pin the rule in ``my_reader.layout`` and its wiring into Docling's
+layout postprocessor. Docling is faked in ``sys.modules``; nothing downloads
+models and nothing touches the network.
 """
 
 import sys
@@ -15,10 +14,19 @@ import pytest
 from my_reader import layout
 
 
+class _Bounds:
+    """A bounding box with Docling's l/t/r/b, built fresh for each line."""
+
+    def __init__(self, left, t, b, r):
+        self.l, self.t, self.b, self.r = left, t, b, r
+
+    def to_bounding_box(self):
+        return self
+
+
 def line(index, left=72.0, t=0.0, b=12.0):
-    # The geometry attribute is `.l` per the module contract; only the local
-    # parameter is renamed to keep ruff's E741 (ambiguous name) quiet.
-    return SimpleNamespace(index=index, l=left, t=t, b=b)
+    """A line as Docling's TextCell carries it: only a rect, no bare l/t/b."""
+    return SimpleNamespace(index=index, rect=_Bounds(left, t, b, left + 200.0))
 
 
 def box(label, *lines):
@@ -61,36 +69,39 @@ def test_page_91_stray_lines_join_the_box_above_and_no_empty_box_is_left():
 
 def test_a_box_with_a_gap_keeps_its_longest_run_and_the_other_runs_move():
     boxes = [
+        box("text", line(0, t=0.0, b=12.0)),
         box(
             "text",
-            line(1, t=76.0, b=88.0),
-            line(2, t=88.0, b=100.0),
-            line(3, t=100.0, b=112.0),
-            line(5, t=124.0, b=136.0),
+            line(1, t=12.0, b=24.0),
+            line(2, t=24.0, b=36.0),
+            line(5, t=60.0, b=72.0),
+            line(6, t=72.0, b=84.0),
+            line(7, t=84.0, b=96.0),
+            line(9, t=108.0, b=120.0),
         ),
-        box("text", line(4, t=112.0, b=124.0)),
+        box("text", line(8, t=96.0, b=108.0)),
     ]
 
     result = layout.repair(boxes)
 
-    assert shape(result) == [[1, 2, 3], [4, 5]]
+    assert shape(result) == [[0, 1, 2], [5, 6, 7], [8, 9]]
 
 
 def test_a_stray_more_than_0_6_line_heights_below_becomes_its_own_box_with_the_old_label():
     boxes = [
         box(
-            "text",
+            "list_item",
             line(10),
             line(11, t=120.0, b=132.0),
             line(14, t=200.0, b=212.0),
         ),
-        box("text", line(12, t=108.0, b=120.0), line(13, t=120.0, b=132.0)),
+        box("list_item", line(12, t=108.0, b=120.0), line(13, t=120.0, b=132.0)),
     ]
 
     result = layout.repair(boxes)
 
     assert shape(result) == [[10, 11], [14], [12, 13]]
-    assert result[1].label == "text", "the new box keeps the old label"
+    assert result[1].label == "list_item", "the new box keeps the old label"
     assert result[0].cells, "the split never leaves the old box empty"
 
 
@@ -124,6 +135,89 @@ def test_a_split_box_gets_an_id_of_its_own_so_two_boxes_never_share_one(monkeypa
     split = next(b for b in result if [c.index for c in b.cells] == [33])
     assert split.label == "text", "the split box keeps the old label"
     assert split.id == 3, "the split allocates one past the page's highest id"
+
+
+def test_an_empty_formula_box_survives_the_repair():
+    formula = box("formula")
+    boxes = [
+        box("text", line(17, t=100.0, b=112.0)),
+        box("text", line(18, t=112.0, b=124.0), line(20, t=136.0, b=148.0)),
+        box("text", line(19, t=124.0, b=136.0)),
+        formula,
+    ]
+
+    result = layout.repair(boxes)
+
+    assert shape(result) == [[17, 18], [19, 20], []]
+    assert result[-1] is formula, "a box the repair did not empty is kept"
+    assert result[-1].label == "formula"
+
+
+def test_split_ids_do_not_collide_with_the_next_orphan_id(monkeypatch):
+    class LayoutPostprocessor:
+        def __init__(self, clusters):
+            self.all_clusters = list(clusters)
+
+        def _assign_cells_to_clusters(self, clusters, min_overlap=0.2):
+            return clusters
+
+    fake_postprocessor_module(monkeypatch, LayoutPostprocessor)
+    layout.install()
+
+    boxes = [
+        box(
+            "text",
+            line(30, t=100.0, b=112.0),
+            line(31, t=112.0, b=124.0),
+            line(33, t=200.0, b=212.0),
+        ),
+        box("text", line(32, t=120.0, b=132.0)),
+    ]
+    boxes[0].id, boxes[1].id = 1, 2
+    post = LayoutPostprocessor(boxes)
+
+    result = post._assign_cells_to_clusters(boxes)
+
+    assert max(box.id for box in post.all_clusters) + 1 == 4, "the split box joined all_clusters"
+    assert {box.id for box in result} == {1, 2, 3}
+    assert 4 not in {box.id for box in result}
+
+
+def test_a_stray_far_below_but_indented_more_than_a_line_height_stays():
+    boxes = [
+        box(
+            "text",
+            line(10),
+            line(11, t=120.0, b=132.0),
+            line(14, left=100.0, t=200.0, b=212.0),
+        ),
+        box("text", line(12, t=108.0, b=120.0), line(13, t=120.0, b=132.0)),
+    ]
+
+    assert shape(layout.repair(boxes)) == [[10, 11, 14], [12, 13]]
+
+
+def test_a_box_of_single_line_runs_is_not_emptied_by_splitting():
+    boxes = [
+        box("text", line(9, t=0.0, b=12.0)),
+        box("text", line(10, t=200.0, b=212.0), line(12, t=500.0, b=512.0)),
+        box("text", line(11, t=300.0, b=312.0)),
+    ]
+
+    result = layout.repair(boxes)
+
+    assert shape(result) == [[9], [12], [10], [11]]
+    assert all(b.cells for b in result)
+
+
+def test_a_stray_more_than_half_a_line_height_above_the_previous_line_stays():
+    boxes = [
+        box("section_header", line(21, t=100.0, b=112.0)),
+        box("text", line(23, t=100.0, b=112.0)),
+        box("text", line(22, t=88.0, b=100.0), line(24, t=88.0, b=100.0)),
+    ]
+
+    assert shape(layout.repair(boxes)) == [[21], [23], [22, 24]]
 
 
 @pytest.mark.parametrize("label", ["section_header", "table", "picture"])
