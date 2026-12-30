@@ -22,6 +22,15 @@ On a Mac, run them in the dev VM: `vm make check`. Never natively.
 - `make e2e` — Playwright, Chromium and WebKit (iPad). Needs `make install-e2e` once.
 - `make up` / `make down` — the dev stack: web on 13020, api on 13021. `make up` preflights the ports; set `WEB_BIND=0.0.0.0` in `.env` to open it from the Mac or iPad.
 
+## Python packages
+
+`uv.lock` holds the exact versions. The images, `make install-dev` and CI install only those,
+and fail when it doesn't match `pyproject.toml`. uv itself needs no setup.
+
+- After changing the dependencies in `pyproject.toml`: `make lock`. For newer versions:
+  `make lock-upgrade`. Commit `uv.lock` with the change.
+- **A version bump needs `make lock` too:** the lock file records my-reader's own version.
+
 ## Rules
 
 - **Bind mounts use `${PROJECT_ABS}`**, never `./`. `~/workspace` is a symlink; compose

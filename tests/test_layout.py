@@ -360,12 +360,12 @@ def test_the_worker_dockerfile_runs_install_during_the_build():
     root = Path(__file__).resolve().parents[1]
     lines = (root / "Dockerfile.worker").read_text().splitlines()
 
-    pip_lines = [
-        i for i, text in enumerate(lines) if "pip install --no-cache-dir -e '.[worker]'" in text
+    sync_lines = [
+        i for i, text in enumerate(lines) if "uv sync --locked" in text and "--extra worker" in text
     ]
-    assert pip_lines, "Dockerfile.worker has no pip install -e '.[worker]' line"
+    assert sync_lines, "Dockerfile.worker has no uv sync --locked --extra worker line"
     install_lines = [
         i for i, text in enumerate(lines) if text.lstrip().startswith("RUN") and "install()" in text
     ]
     assert install_lines, "Dockerfile.worker has no RUN line calling install()"
-    assert min(install_lines) > pip_lines[0], "install() must run after the install"
+    assert min(install_lines) > sync_lines[0], "install() must run after the install"
