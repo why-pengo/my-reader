@@ -17,11 +17,8 @@ FLOW = frozenset({"text", "list_item"})
 
 
 def _bounds(cell: object) -> tuple[float, float, float]:
-    """The line's (l, t, b): its own attributes, or those of its bounding box."""
-    if hasattr(cell, "l") and hasattr(cell, "t") and hasattr(cell, "b"):
-        return (cell.l, cell.t, cell.b)
-    rect = cell.rect
-    bbox = rect.to_bounding_box() if hasattr(rect, "to_bounding_box") else rect
+    """The line's (l, t, b), from the rect Docling gives every cell."""
+    bbox = cell.rect.to_bounding_box()
     return (bbox.l, bbox.t, bbox.b)
 
 
@@ -44,7 +41,7 @@ def _left(cells: list) -> float:
 
 
 def repair(boxes: list, next_id: Callable[[], int] | None = None) -> list:
-    """Hand stray lines back in place and return the boxes, empties dropped.
+    """Hand stray lines back in place and return the boxes.
 
     A flow box keeps its longest run (none when every run is a single line);
     every other run moves into the box owning the line above it when the gap
@@ -54,9 +51,13 @@ def repair(boxes: list, next_id: Callable[[], int] | None = None) -> list:
     The split box takes a fresh id from the caller's next_id, one past the
     page's highest, because Docling keys clusters by id; a caller that passes
     no next_id leaves the boxes' existing ids alone.
+
+    Only boxes the repair emptied are dropped; a box that arrived empty stays,
+    because Docling keeps an empty formula box.
     """
     owner: dict[int, object] = {}
     lines: dict[int, object] = {}
+    empty = {id(box) for box in boxes if not box.cells}
     for box in boxes:
         for cell in box.cells:
             owner[cell.index] = box
@@ -109,7 +110,7 @@ def repair(boxes: list, next_id: Callable[[], int] | None = None) -> list:
                 for cell in run:
                     owner[cell.index] = new_box
 
-    boxes[:] = [box for box in boxes if box.cells]
+    boxes[:] = [box for box in boxes if box.cells or id(box) in empty]
     return boxes
 
 
@@ -133,7 +134,12 @@ def install() -> None:
         result = method(self, clusters, *args, **kwargs)
         page = (*result, *getattr(self, "all_clusters", ()))
         ids = itertools.count(max((getattr(box, "id", 0) for box in page), default=0) + 1)
-        return repair(result, next_id=lambda: next(ids))
+        before = {id(box) for box in result}
+        repaired = repair(result, next_id=lambda: next(ids))
+        created = [box for box in repaired if id(box) not in before]
+        if created:
+            self.all_clusters = [*getattr(self, "all_clusters", ()), *created]
+        return repaired
 
     _assign_cells_to_clusters._my_reader_repair = True
     owner._assign_cells_to_clusters = _assign_cells_to_clusters
