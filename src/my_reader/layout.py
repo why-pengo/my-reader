@@ -2,12 +2,15 @@
 
 Docling's layout model sometimes gives a paragraph's last line to the wrong
 box. This module repairs that by reassigning those lines using the page's
-line order. Docling is imported only inside install(), so the API image and
-make check never need it.
+line order. A box split off from another takes a fresh id, one past the
+page's highest, because Docling keys its clusters by id. Docling is imported
+only inside install(), so the API image and make check never need it.
 """
 
 import copy
 import functools
+import itertools
+from collections.abc import Callable
 
 # Docling's DocItemLabel is a str subclass.
 FLOW = frozenset({"text", "list_item"})
@@ -33,21 +36,24 @@ def _runs(cells: list) -> list[list]:
     return runs
 
 
-def _left(box: object) -> float:
-    """The smallest l among the lines the box still holds; 0.0 if it holds none."""
-    if not box.cells:
+def _left(cells: list) -> float:
+    """The smallest l among the given lines; 0.0 if there are none."""
+    if not cells:
         return 0.0
-    return min(_bounds(cell)[0] for cell in box.cells)
+    return min(_bounds(cell)[0] for cell in cells)
 
 
-def repair(boxes: list) -> list:
+def repair(boxes: list, next_id: Callable[[], int] | None = None) -> list:
     """Hand stray lines back in place and return the boxes, empties dropped.
 
     A flow box keeps its longest run (none when every run is a single line);
     every other run moves into the box owning the line above it when the gap
     fits within half a line height above and three fifths below, or splits
-    off into a box of its own when it falls further, lines up with the old
-    box's left edge, and leaves that box holding lines.
+    off into a box of its own when it falls further, lines up with the left
+    edge of the lines the old box keeps, and leaves that box holding lines.
+    The split box takes a fresh id from the caller's next_id, one past the
+    page's highest, because Docling keys clusters by id; a caller that passes
+    no next_id leaves the boxes' existing ids alone.
     """
     owner: dict[int, object] = {}
     lines: dict[int, object] = {}
@@ -86,12 +92,18 @@ def repair(boxes: list) -> list:
             dst.cells.extend(run)
             for cell in run:
                 owner[cell.index] = dst
-        elif gap > 0.6 * height and abs(first_left - _left(src)) <= height:
+        elif gap > 0.6 * height:
             remaining = [cell for cell in src.cells if id(cell) not in run_ids]
-            if remaining:
+            if not remaining:
+                continue
+            if abs(first_left - _left(remaining)) <= height:
                 src.cells = remaining
                 new_box = copy.copy(src)
                 new_box.cells = list(run)
+                if hasattr(src, "children"):
+                    new_box.children = list(src.children)
+                if next_id is not None:
+                    new_box.id = next_id()
                 position = next(i for i, box in enumerate(boxes) if box is src)
                 boxes.insert(position + 1, new_box)
                 for cell in run:
@@ -119,7 +131,9 @@ def install() -> None:
     @functools.wraps(method)
     def _assign_cells_to_clusters(self, clusters: list, *args, **kwargs):
         result = method(self, clusters, *args, **kwargs)
-        return repair(result)
+        page = (*result, *getattr(self, "all_clusters", ()))
+        ids = itertools.count(max((getattr(box, "id", 0) for box in page), default=0) + 1)
+        return repair(result, next_id=lambda: next(ids))
 
     _assign_cells_to_clusters._my_reader_repair = True
     owner._assign_cells_to_clusters = _assign_cells_to_clusters
