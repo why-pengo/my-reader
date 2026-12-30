@@ -1173,8 +1173,8 @@ describe('Reader', () => {
 
       end(FakeAudio.instances[0]);
       fixture.detectChanges();
-      // Reading moves into the list block, within the sentence gap.
-      vi.advanceTimersByTime(SENTENCE_GAP_MS);
+      // The list is in another block: reading moves on after the longer gap.
+      vi.advanceTimersByTime(BLOCK_GAP_MS);
       await fixture.whenStable();
       fixture.detectChanges();
 
