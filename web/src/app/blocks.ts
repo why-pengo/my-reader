@@ -31,9 +31,12 @@ function spokenText(html: string): string {
     .trim();
 }
 
-/** A list item's own words, without the nested list that follows them (#74). */
+/** A list item's own words, without the nested list, code or table that follow them (#74). */
 function itemPassages(item: Tokens.ListItem): string[] {
-  const own = spokenText(marked.parser(item.tokens.filter((token) => token.type !== 'list')));
+  const spoken = item.tokens.filter(
+    (token) => token.type !== 'list' && token.type !== 'code' && token.type !== 'table',
+  );
+  const own = spokenText(marked.parser(spoken));
   return own === '' ? [] : [own];
 }
 
