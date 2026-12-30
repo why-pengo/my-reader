@@ -1152,6 +1152,85 @@ describe('Reader', () => {
       controller.verify();
     });
 
+    it('reads a list between two paragraphs, item by item, with the whole list block speaking', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const controller = TestBed.inject(HttpTestingController);
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+      // Blocks: para(0), list(1), para(2).
+      const fixture = await openDoc({
+        speech: AVAILABLE,
+        markdown: 'para before.\n\n- item one\n- item two\n\npara after.\n',
+        progress: { paragraph_index: 0, read_status: 'reading' },
+      });
+
+      playButton(fixture).click();
+      fixture.detectChanges();
+      const first = controller.expectOne(SPEECH_POST);
+      expect(first.request.body).toEqual({ text: 'para before.' });
+      first.flush(new Blob(['first']));
+      // The list's first item is prefetched while the paragraph plays.
+      const firstItem = controller.expectOne(SPEECH_POST);
+      expect(firstItem.request.body).toEqual({ text: 'item one' });
+      firstItem.flush(new Blob(['item one']));
+
+      end(FakeAudio.instances[0]);
+      fixture.detectChanges();
+      // The list is in another block: reading moves on after the longer gap.
+      vi.advanceTimersByTime(BLOCK_GAP_MS);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const blocks = els(fixture.nativeElement.querySelectorAll('.reader__block')) as HTMLElement[];
+      expect(blocks[1].classList.contains('reader__block--speaking')).toBe(true);
+      const entered = controller.expectOne(PUT_PROGRESS);
+      expect(entered.request.body).toEqual({
+        paragraph_index: 1,
+        pdf_page: 1,
+        read_status: 'reading',
+        view: 'reflow',
+      });
+      entered.flush(null, { status: 204, statusText: 'No Content' });
+
+      // The list's second item is prefetched while its first item plays.
+      const secondItem = controller.expectOne(SPEECH_POST);
+      expect(secondItem.request.body).toEqual({ text: 'item two' });
+      secondItem.flush(new Blob(['item two']));
+
+      end(FakeAudio.instances[1]);
+      fixture.detectChanges();
+      vi.advanceTimersByTime(SENTENCE_GAP_MS);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      // Still the same block: the list keeps the speaking class and saves nothing again.
+      expect(blocks[1].classList.contains('reader__block--speaking')).toBe(true);
+      controller.expectNone(PUT_PROGRESS);
+      // The paragraph after the list is prefetched while the last item plays.
+      const after = controller.expectOne(SPEECH_POST);
+      expect(after.request.body).toEqual({ text: 'para after.' });
+      after.flush(new Blob(['para after']));
+
+      end(FakeAudio.instances[2]);
+      fixture.detectChanges();
+      vi.advanceTimersByTime(BLOCK_GAP_MS);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(blocks[2].classList.contains('reader__block--speaking')).toBe(true);
+      const finished = controller.expectOne(PUT_PROGRESS);
+      expect(finished.request.body).toEqual({
+        paragraph_index: 2,
+        pdf_page: 1,
+        read_status: 'finished',
+        view: 'reflow',
+      });
+      finished.flush(null, { status: 204, statusText: 'No Content' });
+
+      end(FakeAudio.instances[3]);
+      fixture.detectChanges();
+      controller.verify();
+    });
+
     it('pressing pause stops the audio, pressing play resumes from the same sentence, and leaving the reader stops it', async () => {
       const controller = TestBed.inject(HttpTestingController);
       const fixture = await openDoc({
