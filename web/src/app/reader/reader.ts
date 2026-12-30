@@ -321,8 +321,11 @@ export class Reader implements OnInit, OnDestroy {
   private speakQueue(from: number): Spoken[] {
     return this.blocks()
       .slice(Math.max(0, from))
-      .filter((block) => block.speakable)
-      .flatMap((block) => sentences(block.text).map((text) => ({ block: block.index, text })));
+      .flatMap((block) =>
+        block.passages.flatMap((passage) =>
+          sentences(passage).map((text) => ({ block: block.index, text })),
+        ),
+      );
   }
 
   openSheet(): void {
