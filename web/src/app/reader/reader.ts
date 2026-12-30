@@ -19,7 +19,7 @@ import { RenderedBlock, renderDocument } from '../blocks';
 import { ContentsSheet } from '../contents-sheet/contents-sheet';
 import { SettingsSheet } from '../settings-sheet/settings-sheet';
 import { SpeechService, SpeechStatus, Spoken } from '../speech';
-import { sentences } from '../sentences';
+import { sentences, spokenText } from '../sentences';
 
 const SCROLL_SAVE_INTERVAL_MS = 3000;
 
@@ -323,7 +323,7 @@ export class Reader implements OnInit, OnDestroy {
       .slice(Math.max(0, from))
       .flatMap((block) =>
         block.passages.flatMap((passage) =>
-          sentences(passage).map((text) => ({ block: block.index, text })),
+          sentences(passage).map((text) => ({ block: block.index, text: spokenText(text) })),
         ),
       );
   }

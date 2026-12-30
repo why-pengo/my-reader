@@ -1152,6 +1152,27 @@ describe('Reader', () => {
       controller.verify();
     });
 
+    it('sends capitals in lowercase and a chapter number with its title, and leaves the page as it was', async () => {
+      const controller = TestBed.inject(HttpTestingController);
+      const fixture = await openDoc({
+        speech: AVAILABLE,
+        markdown: '## 2. How Habits Work\n\nWHY IS IT so easy?\n',
+        progress: { paragraph_index: 0, read_status: 'reading' },
+      });
+
+      playButton(fixture).click();
+      fixture.detectChanges();
+
+      const heading = controller.expectOne(SPEECH_POST);
+      expect(heading.request.body).toEqual({ text: '2. How Habits Work' });
+      heading.flush(new Blob(['heading']));
+      const opening = controller.expectOne(SPEECH_POST);
+      expect(opening.request.body).toEqual({ text: 'why is it so easy?' });
+      opening.flush(new Blob(['opening']));
+      expect(fixture.nativeElement.textContent).toContain('WHY IS IT so easy?');
+      controller.verify();
+    });
+
     it('reads a list between two paragraphs, item by item, with the whole list block speaking', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const controller = TestBed.inject(HttpTestingController);
