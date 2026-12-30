@@ -1169,7 +1169,9 @@ describe('Reader', () => {
       expect(first.request.body).toEqual({ text: 'para before.' });
       first.flush(new Blob(['first']));
       // The list's first item is prefetched while the paragraph plays.
-      controller.expectOne(SPEECH_POST).flush(new Blob(['item one']));
+      const firstItem = controller.expectOne(SPEECH_POST);
+      expect(firstItem.request.body).toEqual({ text: 'item one' });
+      firstItem.flush(new Blob(['item one']));
 
       end(FakeAudio.instances[0]);
       fixture.detectChanges();
@@ -1190,7 +1192,9 @@ describe('Reader', () => {
       entered.flush(null, { status: 204, statusText: 'No Content' });
 
       // The list's second item is prefetched while its first item plays.
-      controller.expectOne(SPEECH_POST).flush(new Blob(['item two']));
+      const secondItem = controller.expectOne(SPEECH_POST);
+      expect(secondItem.request.body).toEqual({ text: 'item two' });
+      secondItem.flush(new Blob(['item two']));
 
       end(FakeAudio.instances[1]);
       fixture.detectChanges();
@@ -1202,7 +1206,9 @@ describe('Reader', () => {
       expect(blocks[1].classList.contains('reader__block--speaking')).toBe(true);
       controller.expectNone(PUT_PROGRESS);
       // The paragraph after the list is prefetched while the last item plays.
-      controller.expectOne(SPEECH_POST).flush(new Blob(['para after']));
+      const after = controller.expectOne(SPEECH_POST);
+      expect(after.request.body).toEqual({ text: 'para after.' });
+      after.flush(new Blob(['para after']));
 
       end(FakeAudio.instances[2]);
       fixture.detectChanges();

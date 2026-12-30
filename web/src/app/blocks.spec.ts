@@ -42,6 +42,13 @@ describe('renderDocument', () => {
     expect(blocks[0].passages).toEqual(['salt & pepper', 'last']);
   });
 
+  it('leaves code and tables out of a list item, speaking only its text', () => {
+    const markdown =
+      '- text before code\n  ```py\n  print("hi")\n  ```\n- text before table\n  | a | b |\n  | - | - |\n  | 1 | 2 |\n- last\n';
+    const { blocks } = renderDocument(markdown, 'doc-1');
+    expect(blocks[0].passages).toEqual(['text before code', 'text before table', 'last']);
+  });
+
   it('gives a heading and a paragraph one passage each, and nothing for an image, code or table', () => {
     const markdown =
       '# Title\n\npara one.\n\n![figure](images/fig.png)\n\n```\ncode line\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n';
