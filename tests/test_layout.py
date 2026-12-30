@@ -94,9 +94,12 @@ def test_a_stray_more_than_0_6_line_heights_below_becomes_its_own_box_with_the_o
     assert result[0].cells, "the split never leaves the old box empty"
 
 
-def test_a_stray_whose_previous_line_is_in_a_heading_table_or_picture_box_stays_where_it_is():
+@pytest.mark.parametrize("label", ["section_header", "table", "picture"])
+def test_a_stray_whose_previous_line_is_in_a_heading_table_or_picture_box_stays_where_it_is(
+    label,
+):
     boxes = [
-        box("section_header", line(23, t=112.0, b=124.0)),
+        box(label, line(23, t=112.0, b=124.0)),
         box(
             "text",
             line(21),
@@ -108,7 +111,7 @@ def test_a_stray_whose_previous_line_is_in_a_heading_table_or_picture_box_stays_
     result = layout.repair(boxes)
 
     assert shape(result) == [[23], [21, 22, 24]]
-    assert [b.label for b in result] == ["section_header", "text"]
+    assert [b.label for b in result] == [label, "text"]
     assert len(result) == 2, "no fourth box"
 
 
