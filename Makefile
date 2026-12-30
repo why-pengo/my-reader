@@ -18,6 +18,16 @@ WEB    := web
 NPM_BIN := $(WEB)/node_modules/.bin
 PY_SRC := src tests
 
+# uv installs exactly what uv.lock lists; --locked fails when it doesn't match pyproject.toml.
+# A uv on PATH is used if there is one: Hermes's sandbox lets only its own copy reach PyPI.
+# Otherwise this version goes in a venv of its own inside .venv, where uv sync can't prune it.
+# Keep it the same as the Dockerfiles'.
+UV_VERSION := 0.14.0
+UV_VENV    := $(VENV)/.uv
+UV         := $(or $(shell command -v uv 2>/dev/null),$(UV_VENV)/bin/uv)
+export UV_PYTHON_DOWNLOADS := never
+export UV_LINK_MODE := copy
+
 # Ports as compose resolves them: the environment first, then .env, then the block default.
 env-val = $(strip $(shell [ -f .env ] && grep -E '^$(1)=' .env | tail -1 | cut -d= -f2- | tr -d '[:space:]'))
 WEB_PORT ?= $(or $(call env-val,WEB_PORT),13020)
@@ -29,7 +39,7 @@ YELLOW := \033[33m
 RED    := \033[31m
 NC     := \033[0m
 
-.PHONY: help venv install install-dev install-e2e setup up down logs build ports-check \
+.PHONY: help venv uv install install-dev install-e2e lock lock-upgrade setup up down logs build ports-check \
 	format format-check lint lint-py lint-web lint-css check test test-py test-web test-verbose test-cov \
 	e2e ci clean clean-all
 
@@ -46,19 +56,28 @@ help: ## show this list
 venv: ## create .venv (run `vm dev-shadow` once first, in a new checkout)
 	@test -x $(BIN)/python || { printf "$(BLUE)Creating $(VENV)...$(NC)\n"; $(PYTHON) -m venv $(VENV); }
 
-install: venv ## install the API's runtime dependencies
-	@$(BIN)/pip install -q --upgrade pip
-	@$(BIN)/pip install -q -e .
+uv: venv
+	@test -x "$(UV)" || { printf "$(BLUE)Installing uv $(UV_VERSION)...$(NC)\n"; \
+		$(BIN)/python -m venv --clear $(UV_VENV) && $(UV_VENV)/bin/pip install -q uv==$(UV_VERSION); }
+
+# --inexact leaves the dev tools alone if install-dev ran first.
+install: uv ## install the API's runtime dependencies
+	@$(UV) sync -q --locked --inexact
 	@printf "$(GREEN)Installed$(NC) the API\n"
 
-install-dev: venv ## install everything make check needs: Python dev tools and the web app
-	@$(BIN)/pip install -q --upgrade pip
-	@$(BIN)/pip install -q -e '.[dev]'
+install-dev: uv ## install everything make check needs: Python dev tools and the web app
+	@$(UV) sync -q --locked --extra dev
 	@cd $(WEB) && npm ci --no-audit --no-fund
 	@printf "$(GREEN)Installed$(NC) Python dev tools and Angular $$(cd $(WEB) && node -p 'require("@angular/core/package.json").version')\n"
 
 install-e2e: install-dev ## add Playwright's Chromium and WebKit (the iPad) with their system libraries
 	@cd $(WEB) && npx playwright install --with-deps chromium webkit
+
+lock: uv ## refresh uv.lock after changing pyproject.toml, a version bump included
+	@$(UV) lock
+
+lock-upgrade: uv ## move every locked Python package to its newest version
+	@$(UV) lock --upgrade
 
 setup: install-dev ## first-time setup: dev tools, web app, .env
 	@test -f .env || { cp .env.example .env; printf "$(YELLOW)Created .env from .env.example$(NC)\n"; }

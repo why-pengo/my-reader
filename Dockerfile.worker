@@ -11,17 +11,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# CPU-only torch and torchvision first, together from PyTorch's own CPU index: this
-# keeps the multi-gigabyte CUDA wheels out of the image, and the pair must come from
-# the same index or torchvision's ops fail to load against torch (`torchvision::nms
-# does not exist`). Docling's requirements are then satisfied, so `pip install
-# .[worker]` below pulls neither again.
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
-    --extra-index-url https://pypi.org/simple torch torchvision
-
-COPY pyproject.toml ./
+COPY pyproject.toml uv.lock ./
 COPY src ./src
-RUN pip install --no-cache-dir -e '.[worker]'
+# Exactly what uv.lock lists, into the system Python. uv is mounted for this step only.
+# It compiles the bytecode here: PYTHONDONTWRITEBYTECODE means a start never saves it.
+# Keep its version the same as the Makefile's UV_VERSION. torch comes from PyTorch's CPU-only
+# index (pyproject.toml).
+RUN --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/usr/local/bin/uv \
+    UV_PROJECT_ENVIRONMENT=/usr/local UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 \
+    uv sync --locked --no-cache --inexact --extra worker
 
 # Fail the build if Docling renamed the private step the repair wraps
 # (my-reader#75): install() raises when _assign_cells_to_clusters is gone.
