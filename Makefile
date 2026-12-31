@@ -19,12 +19,15 @@ NPM_BIN := $(WEB)/node_modules/.bin
 PY_SRC := src tests
 
 # uv installs exactly what uv.lock lists; --locked fails when it doesn't match pyproject.toml.
-# A uv on PATH is used if there is one: Hermes's sandbox lets only its own copy reach PyPI.
-# Otherwise this version goes in a venv of its own inside .venv, where uv sync can't prune it.
+# A uv on PATH is used if it meets required-version in pyproject.toml: Hermes's sandbox lets
+# only its own copy reach PyPI. Otherwise this version goes in a venv of its own inside .venv,
+# where uv sync can't prune it.
 # Keep it the same as the Dockerfiles'.
 UV_VERSION := 0.14.0
 UV_VENV    := $(VENV)/.uv
-UV         := $(or $(shell command -v uv 2>/dev/null),$(UV_VENV)/bin/uv)
+UV_MIN     := $(shell sed -n 's/^required-version = ">=\(.*\)"$$/\1/p' pyproject.toml)
+UV         := $(or $(shell printf '%s\n' "$(UV_MIN)" "$$(uv --version 2>/dev/null | cut -d' ' -f2)" \
+	| sort -VC && command -v uv),$(UV_VENV)/bin/uv)
 export UV_PYTHON_DOWNLOADS := never
 export UV_LINK_MODE := copy
 

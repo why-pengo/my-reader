@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -64,3 +66,26 @@ def test_torch_is_locked_to_the_cpu_index_with_no_cuda_packages():
 def test_the_lock_file_records_this_version():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     assert _locked()["my-reader"][0]["version"] == project["version"]
+
+
+def _uv_that_make_runs(tmp_path: Path, version: str) -> str:
+    """The uv `make lock` would run, with a uv of this version first on PATH."""
+    fake = tmp_path / "uv"
+    fake.write_text(f"#!/bin/sh\necho 'uv {version} (test)'\n")
+    fake.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    out = subprocess.run(
+        ["make", "-n", "lock"], cwd=ROOT, env=env, capture_output=True, text=True, check=True
+    ).stdout
+    return re.search(r"^(\S+) lock$", out, re.M)[1]
+
+
+def test_make_ignores_a_uv_on_path_that_is_too_old(tmp_path):
+    """#88: uv refuses to run when it doesn't meet required-version."""
+    assert _uv_that_make_runs(tmp_path, "0.12.23").endswith(".venv/.uv/bin/uv")
+
+
+def test_make_uses_a_uv_on_path_that_is_new_enough(tmp_path):
+    """The Hermes sandbox lets only its own uv reach PyPI."""
+    for version in ("0.13.5", "0.14.0", "1.0.0"):
+        assert _uv_that_make_runs(tmp_path, version) == str(tmp_path / "uv")
